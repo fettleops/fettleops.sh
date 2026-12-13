@@ -1,5 +1,48 @@
 /* Site-supplied overrides, loaded after the theme's own stylesheet.
-   Kept to what the wordmark needs, so the theme stays the theme. */
+   Kept to what the wordmark and the teal palette need, so the theme stays the
+   theme. */
+
+/* Neutral surfaces. site.toml's [juicerdocs] keys set the brand colours, but
+   the theme's surfaces, borders and code blocks carry its own magenta/violet
+   tint and have no keys, so they are re-set here: near-neutral greys leaning
+   very slightly towards the brand teal. */
+:root {
+  --surface:      #f3f6f5;
+  --surface-2:    #f9fbfa;
+  --border:       #dfe6e4;
+  --border-soft:  #edf2f1;
+  --code-bg:      #f6f9f8;
+  --code-fg:      #18201e;
+  --code-border:  #d5e5e1;
+}
+
+[data-theme="dark"] {
+  --bg:           #0a0d0d;
+  --bg-soft:      #0e1212;
+  --surface:      #141a19;
+  --surface-2:    #19201f;
+  --border:       #263130;
+  --border-soft:  #1b2322;
+  --code-bg:      #121817;
+  --code-fg:      #e6edeb;
+  --code-border:  #263130;
+}
+
+/* Syntax colours. The theme gives keywords its magenta and types its violet;
+   here keywords take the brand teal (still bold) and types an amber, so every
+   class stays distinct: teal keywords, green strings, red numbers, amber
+   types, blue functions, grey comments and punctuation. Each clears 4.5:1
+   against its theme's --code-bg above. */
+.juicerdocs-content .hl-keyword     { color: #0b6157; }
+.juicerdocs-content .hl-comment     { color: #636c6a; }
+.juicerdocs-content .hl-type        { color: #a14a0a; }
+.juicerdocs-content .hl-punctuation { color: #636c6a; }
+
+[data-theme="dark"] .juicerdocs-content .hl-keyword     { color: #2dd4bf; }
+[data-theme="dark"] .juicerdocs-content .hl-comment     { color: #9aa5a2; }
+[data-theme="dark"] .juicerdocs-content .hl-number      { color: #f87171; }
+[data-theme="dark"] .juicerdocs-content .hl-type        { color: #fbbf24; }
+[data-theme="dark"] .juicerdocs-content .hl-punctuation { color: #9aa5a2; }
 
 /* The topbar prints the site title as text beside the brand image. Ours IS the
    site title, set in Iceberg, so the text beside it would say "fettle" twice.

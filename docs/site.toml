@@ -25,8 +25,12 @@ htmlDir = ""
 # The tab icon: the wordmark's "f" reversed out of a tile in the brand teal.
 favicon = "favicon.svg"
 
-# One override, for the wordmark: the topbar's brand text is hidden (the wordmark already says
-# "fettle"), the wordmark is sized, and the dark theme gets the wordmark in its own colours.
+# Overrides for the wordmark and the palette: the topbar's brand text is hidden (the wordmark
+# already says "fettle"), the wordmark is sized, the dark theme gets the wordmark in its own
+# colours, and the theme's tinted surfaces and magenta/violet syntax colours become neutral and teal.
+#
+# grammars/ carries fettle's TextMate grammars, copied from fettle's own grammars/ (CI checks they
+# still match): ```fettle fences highlight as fettle, ```fettle-template fences as templates.
 customCSS = ["site.css"]
 
 [juicerdocs]

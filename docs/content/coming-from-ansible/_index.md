@@ -99,7 +99,7 @@ role nginxSite(domain: string, port: int)
 
 `site.conf.tmpl`:
 
-```
+```fettle-template
 @params(domain: string, port: int)
 server {
   listen ${port};

@@ -39,6 +39,33 @@ jobs:
       - name: Check out the site
         uses: actions/checkout@v6
 
+      # docs/grammars/ highlights the site's fettle and template fences with copies of the grammars
+      # in fettle's own grammars/, which are canonical. A copy that drifted would colour the site by
+      # a language fettle no longer speaks, so the build fails until it is copied over again.
+      - name: Check out fettle's grammars
+        uses: actions/checkout@v6
+        with:
+          repository: fettleops/fettle
+          ref: dev
+          path: fettle-src
+          sparse-checkout: grammars
+
+      - name: Check the grammars have not drifted from fettle's
+        run: |
+          set -euo pipefail
+          drifted=0
+          for name in fettle fettle-template; do
+            if ! diff -u "fettle-src/grammars/${name}.tmLanguage.json" "docs/grammars/${name}.tmLanguage.json"; then
+              echo
+              echo "docs/grammars/${name}.tmLanguage.json differs from fettle's grammars/${name}.tmLanguage.json."
+              drifted=1
+            fi
+          done
+          if [ "$drifted" -ne 0 ]; then
+            echo "fettle's copies (branch dev) are canonical: copy them over and commit."
+            exit 1
+          fi
+
       # The binary is Scala Native and links libuv dynamically.
       - name: Install libuv
         run: |

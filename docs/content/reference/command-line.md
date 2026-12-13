@@ -63,7 +63,7 @@ A template (`*.tmpl`) becomes a `file`'s content through `render("name.tmpl", ar
 with `@params(name: Type, …)`; the rest is text in which `${expr}` interpolates and `$${` writes
 `${`:
 
-```
+```fettle-template
 @params(site: Site, crt: path, key: path)
 server {
 @if site.port == 443
