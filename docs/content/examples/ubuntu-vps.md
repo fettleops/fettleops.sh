@@ -259,7 +259,9 @@ The firewall as two kinds. `ufwAllow "443/tcp"` is one rule; `ufwStatus "active"
 switched on. A `match` on a string with a last arm that `fail`s stops the plan with that message
 for a title the kind does not know, before anything has run.
 
-`ufwStatus` also declares an action, `reload`. An action is a command a kind offers that runs
+`ufwStatus` probes with `sh"…"`, a shell script, because it pipes `ufw status` through `sed` to
+keep only the state's word; `ok` and `show` then read that word as the `sysctl` and `hostname`
+kinds read theirs. It also declares an action, `reload`. An action is a command a kind offers that runs
 only when a trigger fires it, as a service's `reload` does: the firewall role fires it when ufw's
 default policy changes.
 
@@ -282,24 +284,24 @@ kind ufwAllow(rule: string)
   apply = cmd"ufw allow ${rule}"
   show = "allow ${rule}"
 
-/* The firewall's state, `active` or `inactive`, as the first line of
-   `ufw status` reports it. `--force` answers ufw's "may disrupt existing ssh
-   connections" question, which fettle has no terminal to answer; the role
-   makes sure the SSH rule is in place first. Any other title stops the plan
-   with the message, before anything runs. `reload` is an action: it runs
-   only when a trigger fires it, as a service's `reload` does.
+/* The firewall's state, `active` or `inactive`: the word after `Status:` on
+   the first line of `ufw status`, which the probe keeps and nothing else, so
+   the plan shows it as found and as wanted. `--force` answers ufw's "may
+   disrupt existing ssh connections" question, which fettle has no terminal
+   to answer; the role makes sure the SSH rule is in place first. Any other
+   title stops the plan with the message, before anything runs. `reload` is
+   an action: it runs only when a trigger fires it, as a service's `reload`
+   does.
    */
 kind ufwStatus(state: string)
-  probe = cmd"ufw status"
-  ok = probe.stdout.split("\n").contains("Status: ${state}")
+  probe = sh"ufw status | sed -n 's/^Status: //p'"
+  ok = probe.stdout.trim() == state
   apply = match state
     "active" -> cmd"ufw --force enable"
     "inactive" -> cmd"ufw disable"
     other -> fail "ufw's status is `active` or `inactive`, not `${other}`"
   action reload = cmd"ufw reload"
-  show = match probe.stdout.startsWith("Status: active")
-    true -> "active -> ${state}"
-    false -> "inactive -> ${state}"
+  show = "${probe.stdout.trim()} -> ${state}"
 ```
 
 ### kinds/postgres.fettle
@@ -366,12 +368,14 @@ The machine itself. A `role` is Ansible's role: a function from its parameters t
 Resources are written as they are in Ansible's YAML, a kind, a title and its fields, but each
 field has a type the checker knows (`mode = 0o440`, `swap: size`, `bantime: duration`).
 
-Three things to notice. `match host.distro` stops the run on anything but Ubuntu, using a fact
-fettle gathers when it connects. `command "swapfile"` uses `creates`, so it runs only while
+Three things to notice. `assert` stops the run on anything but Ubuntu, using a fact fettle
+gathers when it connects: `host.distro is Ubuntu(_)` holds for any Ubuntu release, and the
+message after `else` is what the run reports otherwise. `command "swapfile"` uses `creates`, so it runs only while
 `/swapfile` is missing, as Ansible's `creates:` does, and `command "swapon"` runs only when
 `swapfile` has just run (`on swapfile -> run`), as an Ansible handler would. And each kernel
 setting is written twice, once by the `sysctl` kind for the running kernel and once into
-`/etc/sysctl.d` for the next boot, from one map, so the two cannot disagree.
+`/etc/sysctl.d` for the next boot, from one map, so the two cannot disagree. The APT settings at
+the end are `"""…"""` strings, which hold their quotes without a backslash.
 
 <!-- file: roles/base.fettle -->
 ```fettle
@@ -402,9 +406,7 @@ role baseSystem(name: string, timezone: string, swap: size)
      gathered when fettle connects; on any other system the run stops here
      with this message, before anything changes.
      */
-  val _ = match host.distro
-    Ubuntu(version) -> version
-    other -> fail "these roles are written for Ubuntu, not ${other}"
+  assert host.distro is Ubuntu(_) else "written for Ubuntu, not ${host.distro}"
 
   /* The host name. On a cloud image cloud-init sets it back from the
      provider's metadata at every boot unless told to keep it.
@@ -477,18 +479,18 @@ role baseSystem(name: string, timezone: string, swap: size)
   file "/etc/apt/apt.conf.d/20auto-upgrades"
     content = lines(
       [
-        "APT::Periodic::Update-Package-Lists \"1\";",
-        "APT::Periodic::Unattended-Upgrade \"1\";",
-        "APT::Periodic::AutocleanInterval \"7\";",
+        """APT::Periodic::Update-Package-Lists "1";""",
+        """APT::Periodic::Unattended-Upgrade "1";""",
+        """APT::Periodic::AutocleanInterval "7";""",
       ],
     )
 
   file "/etc/apt/apt.conf.d/52fettle-unattended"
     content = lines(
       [
-        "Unattended-Upgrade::Remove-Unused-Dependencies \"true\";",
-        "Unattended-Upgrade::Automatic-Reboot \"true\";",
-        "Unattended-Upgrade::Automatic-Reboot-Time \"04:30\";",
+        """Unattended-Upgrade::Remove-Unused-Dependencies "true";""",
+        """Unattended-Upgrade::Automatic-Reboot "true";""",
+        """Unattended-Upgrade::Automatic-Reboot-Time "04:30";""",
       ],
     )
 
@@ -511,8 +513,9 @@ conf -> reload` is Ansible's handler: sshd reloads once, at the end, only if its
    */
 module roles
 
-// The person who runs the machine: an account of their own, their SSH keys,
-// and sudo.
+/* The person who runs the machine: an account of their own, their SSH keys,
+   and sudo.
+   */
 role operator(name: string, keys: [string])
   /* `authorizedKeys` is exclusive: the account's authorized_keys holds these
      keys and no others, so a key taken out of the inventory is taken off the
@@ -572,7 +575,6 @@ PasswordAuthentication no
 KbdInteractiveAuthentication no
 PubkeyAuthentication yes
 AuthenticationMethods publickey
-MaxAuthTries 3
 LoginGraceTime 30
 X11Forwarding no
 AllowUsers ${allowed.mkString(" ")}
@@ -584,6 +586,10 @@ The order matters here: ufw is switched on only after the rule that lets SSH in 
 the session fettle is working through would be cut. Resources run in the order they are written,
 and the plan below shows them in that order. `on policy -> reload` fires the `reload` action of
 the project's own `ufwStatus` kind exactly as it would fire a service's.
+
+The policy's line is `"""…"""` text, which holds quotes as they are, and it ends in one: in a run
+of four or more quotes that closes the text, the last three close it and the ones before are
+text, so `"""DEFAULT_INPUT_POLICY="DROP""""` is `DEFAULT_INPUT_POLICY="DROP"`.
 
 <!-- file: roles/firewall.fettle -->
 ```fettle
@@ -610,7 +616,7 @@ role firewall(
      as a line of ufw's own file.
      */
   val policy = lineInFile "/etc/default/ufw"
-    line = "DEFAULT_INPUT_POLICY=\"DROP\""
+    line = """DEFAULT_INPUT_POLICY="DROP""""
     replaces = "DEFAULT_INPUT_POLICY=.*"
 
   /* The rules are added before the firewall is switched on: enabling ufw
@@ -670,8 +676,9 @@ resource, which also orders the database after the role it names.
 
 <!-- file: roles/postgres.fettle -->
 ```fettle
-// PostgreSQL: the server, the app's database and its owner, and a nightly
-// backup.
+/* PostgreSQL: the server, the app's database and its owner, and a nightly
+   backup.
+   */
 module roles
 
 import kinds.{pgDatabase, pgRole}
@@ -894,6 +901,9 @@ Its three templates. A template takes a whole record (`app: App`) and reads its 
 wsgi_app = "${app.name}:app"
 bind = "127.0.0.1:${app.port}"
 workers = ${workers}
+# The app is loaded once, before the workers fork, so its tables are created
+# by one process rather than raced for by every worker.
+preload_app = True
 accesslog = "${logs}/access.log"
 errorlog = "${logs}/error.log"
 forwarded_allow_ips = "127.0.0.1"
@@ -1031,8 +1041,10 @@ the site is written `after cert`. The stock site's link is removed (`present = f
 run after everything else, so it is still there to answer the first challenge.
 
 Two language features show here. `acmeEmail` is optional (`string?`), and the `match` takes it
-apart: `none`, or `Some(email)` with `email` a plain `string`. And `cmd` takes a list as an
-argument and splices its elements in as separate words, so the one command serves both cases.
+apart: `none`, or `Some(email)` with `email` a plain `string`. And the certbot command is a
+`cmd"""…"""`, a command written over lines: its line ends are spaces between words, and a list
+interpolated into it, `${contact}`, is spliced in as separate words, so the one command serves
+both cases.
 
 The HTTPS site also differs by release: nginx 1.25.1 moved HTTP/2 from a word of `listen` to a
 line of its own, and Ubuntu 24.04 ships 1.24. The release is a fact (`host.distro`), so the
@@ -1079,18 +1091,10 @@ role nginxSite(site: Site)
      separate words.
      */
   val cert = command "certbot-${site.domain}"
-    run = cmd(
-      "certbot",
-      "certonly",
-      "--webroot",
-      "-w",
-      site.webroot,
-      "-d",
-      site.domain,
-      "--non-interactive",
-      "--agree-tos",
-      contact,
-    )
+    run = cmd"""
+      certbot certonly --webroot -w ${site.webroot} -d ${site.domain}
+        --non-interactive --agree-tos ${contact}
+      """
     creates = certificate
 
   /* certbot.timer runs `certbot renew` twice a day; each certificate it
