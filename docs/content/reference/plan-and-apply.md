@@ -1,0 +1,315 @@
+---
+title: Plan and apply
+summary: What a plan shows, the resource kinds, how a run orders and applies them, rollouts, failure limits and timeouts.
+weight: 30
+---
+
+## plan
+
+`fettle plan <targets>` connects to each host the targets name as its `connect` settings say,
+gathers its facts, evaluates the program for it, probes every resource in one round trip, and
+prints what would change under the host's heading. One summary line covers the run:
+
+```
+web1 (debian 12, amd64)
+  + package nginx                                   install 1.22.1-9
+  + directory /etc/nginx/tls                        mode 0750, owner root:root
+  + file /etc/nginx/tls/a.example.com.key           (secret)
+  + file /etc/nginx/conf.d/a.example.com.conf       9 lines
+  > service nginx                                   start, enable; reload if triggered
+web2 (debian 12, amd64)
+  ~ file /etc/nginx/conf.d/b.example.com.conf
+      @@ -2 +2 @@
+      -  listen 80 ssl;
+      +  listen 443 ssl;
+  > service nginx                                   reload (file /etc/nginx/conf.d/b.example.com.conf)
+
+Plan: 2 hosts; 4 to create, 1 to change, 0 to remove, 2 actions.
+```
+
+| Mark | Meaning |
+|---|---|
+| `+` | creates |
+| `~` | changes (a line diff for text under 256 KiB) |
+| `-` | removes (`present = false`) |
+| `>` | runs an action a trigger asked for, or a command its guards say will run |
+| `!` | a command that runs every time |
+| `x` | a resource that cannot be planned |
+
+A secret is shown as `(secret)`, never its content. Every script, the facts' among them, runs as
+root the way the host's `become` says, or as the login user where it has none.
+
+`plan` exits 0 when nothing would change, 2 when something would, and 1 on an error — a host not
+reached or not planned among them, whatever the other hosts would change.
+
+### Hosts that cannot be planned
+
+A host that cannot be used does not stop the others: under its name is one line saying which
+trouble it is, the summary counts it, and the exit status is 1:
+
+```
+web1
+  unreachable: ssh deploy@10.0.0.11:22: …
+web2
+  its host key is not trusted: ssh deploy@10.0.0.12:22: …; if that is its key, record it with `fettle trust`
+db1
+  the login was refused: ssh deploy@10.0.0.13:22: …
+db2
+  its scripts cannot run as root: become root: sudo needs a password to run as `root`, …
+
+Plan: 4 hosts; 0 to create, 0 to change, 0 to remove, 0 actions. 3 hosts unreachable. 1 host not planned.
+```
+
+A host is `unreachable` when it was not connected to, its key is not trusted, its login was refused
+or its session broke; `not planned` when its scripts cannot run as root, its facts cannot be
+gathered, the program has errors for it, or its plan cannot be made.
+
+### Planning this machine
+
+`fettle plan --local` does the same on this machine, with no connection: the program of one host of
+the inventory (`--host`, or the only one) against this machine's facts.
+
+```
+me (macos 15.1, arm64)
+  + directory /srv/site                             mode 0750
+  ~ file /srv/site/index.html
+      @@ -2 +2 @@
+      -<h1>Old</h1>
+      +<h1>New</h1>
+
+Plan: 1 host; 1 to create, 1 to change, 0 to remove, 0 actions.
+```
+
+## apply
+
+`fettle apply <targets>` (or `fettle apply --local`) prints the plan of every host, asks once for the
+whole run at a terminal (`--yes` skips the question; away from a terminal it is required), then
+applies the hosts. A host not reached, or whose plan has a resource that cannot be planned, is not
+applied, and the others are. Each host's line ends the run, and one summary names every host:
+
+```
+web1  [3/3]  changed 3
+db1   unreachable
+web1, db1: done in 4 s. 3 changed, 0 failed, 1 unreachable.
+```
+
+`apply` exits 0 when everything applied, and 1 when anything failed or a host was not reached, not
+applied, timed out or not run.
+
+### On each host
+
+Every resource is applied in order: probed again, changed, and probed once more to verify it.
+
+- **Order.** Each resource comes after what it needs — a path after its directory, a user after its
+  groups, a job after its user, an owner after its user and group, and whatever `after` and a
+  trigger name — and otherwise in the program's order. The plan lists the resources in the order
+  they run.
+- **Removals.** What is declared `present = false` is removed after everything else, in the reverse
+  of that order: a user goes before its groups, a file before its directory, a service is stopped
+  before its package goes. Only a removed source of a trigger still goes before what it triggers.
+- **Failures.** A resource that fails skips only what depends on it.
+- **Files.** A file's content travels on standard input to a temporary file beside the target, is
+  checked by `validate` (in which `staged`, or `%s`, names the staged file) and moved into place, so a file that does
+  not validate never replaces a working one.
+- **Triggers.** `on conf -> reload` asks for an action when `conf` changes. Before such a change,
+  the action is written to the host's pending record (`/var/lib/fettle/pending`, or
+  `~/.local/state/fettle/pending` for a non-root login) and cleared once the action has run, so an
+  action a failed run left behind runs on the next one. A restart asked for in the same run as a
+  reload or a start does both.
+
+### Parallel hosts
+
+Hosts are planned, and then applied, up to `--parallel n` (32 by default) at once, each on a thread
+of its own with its own SSH session, started in the inventory's order. What each prints comes out
+whole and in that order, never interleaved, exactly as `--parallel 1` prints it.
+
+## Rollouts, failure limits and timeouts
+
+An inventory's `rollout = Batches(size = 2, maxFailures = 0)` (on a group, a host or a `connect`)
+applies the run's hosts a batch at a time: the selected hosts are cut into batches of `size` in the
+inventory's order, and a batch starts only once every host of the one before has ended. Planning is
+not batched. Where the selected hosts ask for different rollouts, the run takes the smallest batch
+and the smallest `maxFailures` among them.
+
+Once more hosts have failed than `maxFailures` (or `apply --max-failures n`) allows, no further host
+starts, even within a batch; hosts at work finish, and those left are `not run`. A host not reached,
+not planned or timed out counts as failed:
+
+```
+web1  [1/2]  changed 0, failed 1
+web2  [2/2]  changed 2
+db1   not run
+web1, web2, db1: done in 6 s. 2 changed, 1 failed, 0 unreachable. 1 host not run.
+```
+
+- `apply --stop-on-failure` stops a host at its first failed resource: everything after it on that
+  host is skipped.
+- `--host-timeout 30s` (on `plan` and `apply`; units `ms`, `s`, `m`, `h`, `d`) bounds a host's
+  planning and, separately, its applying; a host past it is `timed out`, its session closed.
+- Every resource has a `timeout` field (`timeout = 30m`; ten minutes by default) bounding its change
+  and each action on it. One that runs longer is `timed out`, and as its session cannot be trusted,
+  the rest of that host is skipped.
+
+`--max-failures` and `--stop-on-failure` are `apply`'s alone: a plan applies nothing, so `plan`
+refuses them (exit status 2).
+
+## Resource kinds
+
+| Kind | Title | Fields | Providers |
+|---|---|---|---|
+| `file` | path | `content` (string or secret) or `source`, `owner`, `group`, `mode`, `validate`, `present` | POSIX shell |
+| `directory` | path | `owner`, `group`, `mode`, `present`, `source` (a local tree to copy) with `fileMode`, `purge` (`false`) | POSIX shell |
+| `symlink` | path | `target`, `present` | POSIX shell |
+| `lineInFile` | path and line | `line` (required), `replaces`, `validate`, `present` | POSIX shell and `awk` |
+| `blockInFile` | path and name | `name` (required), `block` (needed unless `present = false`), `comment` (`"#"`), `commentEnd`, one of `insertAfter`, `insertBefore` and `atStart`, `validate`, `present` | POSIX shell and `awk` |
+| `user` | name | `present`, `uid`, `group`, `groups` (exclusive), `shell`, `home`, `system`, `authorizedKeys` (exclusive), `password` (a crypt hash, string or secret) | shadow utilities or busybox |
+| `group` | name | `present`, `gid`, `system` | shadow utilities or busybox |
+| `command` | name | `run` (required), `creates`, `unless`, `onlyIf`, `always`; action `run` | POSIX shell |
+| `download` | path | `url`, `sha256` (both required), `owner`, `group`, `mode` | `curl` or `wget` |
+| `archive` | path (the kept archive) | `url` or `source`, `sha256`, `into` (both required), `creates`, `owner`, `group`, `stripComponents` (`0`) | `tar` with `gzip`, `xzcat` or `bzip2`, or `unzip`; `curl` or `wget` for a `url` |
+| `package` | name | `present`, `version` (exact or `latest`), `refresh` (index age, `1h`) | apt (Debian, Ubuntu), dnf (RHEL family, Fedora), apk (Alpine) |
+| `service` | name | `running`, `enabled`; actions `start`, `stop`, `restart`, `reload` | systemd, OpenRC |
+| `aptRepository` | name | `uris`, `suites`, `components`, `architectures`, `key` (URL), `keySha256`, `present` | apt (a deb822 `.sources` file and its key) |
+| `cron` | name | `schedule`, `command` (both needed unless `present = false`), `user` (`root`), `environment` (`Map[string, string]`), `present` | a file in `/etc/cron.d` (Vixie cron, cronie), or the user's crontab (BusyBox crond) |
+| `gitCheckout` | path | `repo`, `revision` (a full commit SHA-1; both required), `owner`, `group`, `depth`, `present` | `git` |
+
+A host's packages are probed in one command, and those next to each other install in one
+transaction; the package index is refreshed at most once a run. Packages come after every
+`aptRepository`, and a changed repository refreshes the index itself.
+
+### directory with a source
+
+A `directory` with a `source` copies that local directory tree to the host, and with `purge` removes
+what it holds there that nothing declares:
+
+```fettle
+directory "/srv/site"
+  source = "/home/me/site"
+  owner = "www-data"
+  mode = 0o755
+  fileMode = 0o644
+  purge = true
+```
+
+Each subdirectory of the tree becomes a `directory` and each file a `file` when the program is
+evaluated; `fettle graph` shows them `(from directory "/srv/site")`. `owner` and `group` go to every
+entry, `mode` to the subdirectories and `fileMode` to the files; a mode left out is the local entry's.
+Hidden names are copied, and a link to a file is copied as that file; a link to a directory, a
+dangling link or a FIFO in the tree means the directory cannot be planned. Templates are not
+rendered in a tree: a resource declared at a path in it replaces the tree's entry. `on site ->
+reload` runs when any entry changes, and `after site` waits for all of them.
+
+`purge` removes, in the directory and in each subdirectory its tree made, every entry that no
+resource of the host declares at or below it, listing each in the plan under `- purge /srv/site`. It
+runs with the removals. It refuses `/`, every directory directly under it, each `/home/<name>`, the
+shared directories of `/usr` and `/var`, and a directory an `archive` unpacks into.
+
+### archive
+
+An `archive` is titled by where the archive is kept on the host; its format is that path's suffix
+(`.tar.gz`/`.tgz`, `.tar.xz`/`.txz`, `.tar.bz2`/`.tbz2`/`.tbz`, `.tar`, `.zip`):
+
+```fettle
+archive "/srv/dl/app-1.2.tar.gz"
+  url = "https://example.com/app-1.2.tar.gz"
+  sha256 = "…"
+  into = "/opt/app"
+  creates = "/opt/app/bin/app"
+  owner = "app"
+  group = "app"
+  stripComponents = 1
+```
+
+The archive is fetched (or, with `source`, uploaded from this machine) beside its path, checked
+against `sha256` before anything is unpacked, unpacked into `into` (made if missing), and only then
+kept at its path, which is how a second apply knows there is nothing to do. When `into` is empty or
+`creates` is missing it is unpacked again from the kept archive, without fetching; a new `sha256`
+unpacks over the tree, and files the old archive left stay.
+
+`stripComponents` drops that many leading path components from every entry, as tar's
+`--strip-components` does, for zip archives too: above, `app-1.2/bin/app` lands at
+`/opt/app/bin/app`. `owner` and `group` are given to everything the archive unpacks, never to `into`
+itself or to other files in it.
+
+### gitCheckout
+
+A `gitCheckout` is a git working tree pinned to one commit:
+
+```fettle
+package "git"
+
+gitCheckout "/srv/app"
+  repo = "https://github.com/example/app.git"
+  revision = "9fceb02d0ae598e95dc970b74767f19372d61af8"
+  owner = "app"
+  depth = 1
+```
+
+`revision` is the commit's full 40-digit SHA-1, never a branch or a tag, so every run checks out the
+same tree; anything else is `E0265` at `fettle check`. The plan shows a move as
+`revision <old> -> <new>`. fettle never discards work in a checkout: changed tracked files, or
+commits on HEAD that no remote-tracking ref, tag or fettle's record holds, cannot be planned. git
+never prompts: a private repository uses the owner's own SSH key and `known_hosts`, and fettle
+forwards no agent.
+
+### cron
+
+A scheduled job is a `cron`, known by its name, so applying it again changes that one job and never
+adds a second:
+
+```fettle
+cron "backup"
+  schedule = "0 3 * * *"
+  user = "deploy"
+  command = sh"/usr/local/bin/backup --all >/dev/null 2>&1"
+  environment = { "PATH": "/usr/local/bin:/usr/bin:/bin", "BACKUP_TARGET": "/srv/backup" }
+```
+
+`schedule` is cron's five fields or one of `@reboot`, `@hourly`, `@daily`, `@midnight`, `@weekly`,
+`@monthly`, `@yearly`, `@annually`; one cron could not read is an error of `fettle check`. `command`
+is one line of shell (`sh"…"`, or `cmd(…)` for quoted words). Where cron reads `/etc/cron.d`
+(Debian, Ubuntu, the RHEL family) the job is the file `/etc/cron.d/<name>`. BusyBox crond (Alpine)
+reads only crontabs, so there the job is a marked pair of lines in its user's crontab, and every
+other line is kept. The cron daemon is the program's to install and start.
+
+### lineInFile
+
+A `lineInFile` is one line of a file whose other lines are not the program's: a file a package
+installed, or one the host's administrator keeps.
+
+```fettle
+val root = lineInFile "/etc/ssh/sshd_config"
+  line = "PermitRootLogin no"
+  replaces = "#?PermitRootLogin .*"
+  validate = cmd("sshd", "-t", "-f", staged)
+
+service "ssh"
+  on root -> reload
+```
+
+Without `replaces`, the file is as declared when any of its lines is the line; otherwise the line is
+added at the end. `replaces` is a POSIX extended regular expression for the lines the line takes the
+place of, matched against whole lines by the host's `awk`: the first match becomes the line and the
+others are removed. `present = false` removes every line that is the line (or matches the pattern).
+The changed file is staged, checked by `validate`, and moved into place. A `lineInFile` never creates
+or removes its file.
+
+### blockInFile
+
+A `blockInFile` is a block of lines between two marker lines, Ansible's `blockinfile`:
+
+```fettle
+val sftp = blockInFile "/etc/ssh/sshd_config"
+  name = "sftp"
+  block = "Match Group sftp\n  ChrootDirectory %h\n  ForceCommand internal-sftp\n"
+  validate = cmd("sshd", "-t", "-f", staged)
+
+service "ssh"
+  on sftp -> reload
+```
+
+Its markers are `# BEGIN fettle sftp` and `# END fettle sftp`: `comment` (`"#"`) begins them and
+`commentEnd`, when given, ends them (`comment = "<!--"`, `commentEnd = "-->"` in an XML file). The
+first block of the markers takes `block`'s lines and any later one is removed; with none, the block
+goes after the last line matching `insertAfter`, before the last line matching `insertBefore`, at
+the start with `atStart = true`, or at the end. A block already there is never moved.

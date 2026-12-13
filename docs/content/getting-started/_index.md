@@ -1,0 +1,125 @@
+---
+title: Getting started
+summary: Build fettle, write a program for one host, check it, plan it, apply it.
+weight: 10
+---
+
+## Install
+
+fettle has no release yet and no Homebrew formula: build it from source. It is written in
+[Avin](https://avinlang.dev/), so building needs the Avin compiler, and it links libssh2 and
+libsodium statically, so building needs those too (running the binary needs neither):
+
+```
+brew install avin-lang/tap/avin
+brew install libssh2 libsodium
+git clone https://github.com/fettleops/fettle
+cd fettle
+avin build .
+./fettle --version
+```
+
+`avin build .` leaves the binary `fettle` in the clone; put it on your `PATH`.
+
+## A first program
+
+A project is a directory of `.fettle` files. Make one with a single file, `site.fettle`:
+
+```fettle
+connect all
+  user = "deploy"
+  become = Sudo
+
+group web
+  host web1 at "203.0.113.10"
+
+apply web -> motd("Managed by fettle. Local changes are overwritten.")
+
+role motd(message: string)
+  file "/etc/motd"
+    content = "${message}\n"
+    mode = 0o644
+```
+
+- `connect all` says how every host is reached: log in as `deploy` over SSH, and run as root
+  through `sudo -n`.
+- `group web` holds one host, `web1`, at an address. `host` lines always sit in a group.
+- `apply web -> motd(…)` binds the role `motd` to every host of `web`.
+- The role declares one resource: the file `/etc/motd`, with its content and mode.
+
+The address and the user are yours to change; the login uses your SSH agent or your usual keys
+(see [reaching a host](/reference/reaching-a-host/)).
+
+## Check
+
+```
+fettle check
+```
+
+`check` parses and type-checks every file of the project in the current directory, without
+connecting to anything. A clean check prints one line and exits 0:
+
+```
+checked .: 1 file, 1 host
+```
+
+A mistake is reported at its line, with what was expected. Writing the mode as a string,
+`mode = "0644"`, gives:
+
+```
+error[E0207]: the field `mode` of `file` is a `mode`, but this is a `string`
+  --> site.fettle:13:12
+   |
+13 |     mode = "0644"
+   |            ^^^^^^ a string
+   |
+help: a mode is written as an octal literal: `mode = 0o600`
+```
+
+## Trust the host's key
+
+Host keys are checked strictly against `~/.ssh/known_hosts`. If you have not logged in to the host
+before, record its key first:
+
+```
+fettle trust web1
+```
+
+It shows the key's fingerprint and records it once you confirm.
+
+## Plan
+
+```
+fettle plan web
+```
+
+`plan` connects to each host of `web`, gathers its facts, evaluates the program for it, probes
+every resource, and prints what would change:
+
+```
+web1 (debian 12, amd64)
+  + file /etc/motd                                  1 line
+
+Plan: 1 host; 1 to create, 0 to change, 0 to remove, 0 actions.
+```
+
+It exits 2 because something would change; once the host matches, it exits 0. Nothing on the host
+is changed by a plan.
+
+## Apply
+
+```
+fettle apply web
+```
+
+`apply` prints the same plan, asks once whether to go ahead (`--yes` answers for you, and is
+required away from a terminal), then changes each resource, probing it again before and after to
+verify it. Run `fettle plan web` again and it reports nothing to change.
+
+To try a program on your own machine without SSH, `fettle plan --local` plans the one host of the
+inventory against this machine's facts.
+
+## Next
+
+The [command line](/reference/command-line/) lists every command. [Plan and
+apply](/reference/plan-and-apply/) has the resource kinds and how a run orders and applies them.

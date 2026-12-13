@@ -1,0 +1,92 @@
+# Build & deploy the fettle documentation site, https://fettleops.sh.
+#
+#   Push to `dev`       → builds and deploys to GitHub Pages.
+#   PR targeting `dev`  → builds only, as a sanity check.
+#   workflow_dispatch   → manual trigger from the Actions tab.
+#
+# The site is built by juicer's released Linux binary. The site needs no sass or esbuild step: it
+# declares no [assets] pipeline, and the juicerdocs theme copied into docs/themes/ ships its CSS
+# already compiled from its SCSS. (The native binary could not run those tools anyway; only juicer
+# run from sbt on the JVM shells out to them.)
+
+name: Docs
+
+# fettle has no release yet, so `dev` is what the site documents and what it deploys from; a
+# `stable` branch, deployed in its place, comes with fettle's first release.
+on:
+  push:
+    branches: ["dev"]
+  pull_request:
+    branches: ["dev"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A deploy supersedes the one before it, and a started run is never cancelled: the newest commit is
+# what the world should read, and two runs publishing independently could leave the older one live.
+concurrency:
+  group: "docs-${{ github.ref }}"
+  cancel-in-progress: false
+
+env:
+  JUICER_VERSION: "0.4.8"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the site
+        uses: actions/checkout@v6
+
+      # The binary is Scala Native and links libuv dynamically.
+      - name: Install libuv
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libuv1
+
+      - name: Download juicer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "v${JUICER_VERSION}" --repo edadma/juicer \
+            --pattern "juicer-${JUICER_VERSION}-linux-x86_64" --dir "${RUNNER_TEMP}"
+          install -m 0755 "${RUNNER_TEMP}/juicer-${JUICER_VERSION}-linux-x86_64" "${RUNNER_TEMP}/juicer"
+          "${RUNNER_TEMP}/juicer" --version
+
+      - name: Build the site
+        run: >
+          "${RUNNER_TEMP}/juicer" build
+          -s docs
+          -d _site
+          -b https://fettleops.sh/
+
+      - name: Upload site artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: docs-site
+          path: _site
+
+      # This guard must name the same branch the deploy job's `if:` does. A build that skips it is
+      # green, and what fails is the deploy, on "No artifacts named github-pages were found".
+      - name: Upload Pages artifact
+        if: github.ref == 'refs/heads/dev'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    if: github.ref == 'refs/heads/dev'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      # Ten minutes is this action's hard maximum, silently clamped: when Pages is slow, re-run.
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

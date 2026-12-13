@@ -1,0 +1,23 @@
+# fettleops.sh — the documentation site for fettle, built with juicer.
+#
+# Local preview:   juicer serve -s docs
+# Production:      .github/workflows/docs.yml builds it on every push and deploys `dev`.
+
+title       = "fettle"
+author      = "Ed Maxedon"
+baseURL     = "https://fettleops.sh/"
+description = "Agentless configuration management with a typed language and a plan/apply workflow: nothing installed on the machines, a plan before every change."
+
+# The topbar's GitHub icon and the home page's GitHub button.
+repoURL = "https://github.com/fettleops/fettle"
+
+# The theme is juicer's bundled juicerdocs, copied into themes/ with the juicercommon theme it
+# inherits. Its committed static/juicerdocs.css is the compiled form of its SCSS, so the site needs
+# no [assets] pipeline: the native juicer binary, which cannot run sass or esbuild, builds it as is.
+theme = "juicerdocs"
+
+# The page <h1> comes from the frontmatter title; markdown headings start at h2.
+headingShift = 0
+
+# GitHub Pages serves the on-disk layout literally, so the URL space must match the file tree.
+htmlDir = ""

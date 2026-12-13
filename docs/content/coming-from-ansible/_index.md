@@ -1,0 +1,147 @@
+---
+title: Coming from Ansible
+summary: One playbook beside the same program in fettle, and how the terms map.
+weight: 30
+---
+
+fettle reaches machines the way Ansible does — over SSH, from your own machine, with nothing
+installed on them — but a program declares the state a host should be in rather than the tasks to
+run, `fettle check` type-checks it before any host is touched, and `fettle plan` shows the diff
+before `fettle apply` makes it.
+
+## One playbook, side by side
+
+nginx installed, one site's configuration written from a template, and nginx running, restarted
+when the configuration changes.
+
+### Ansible
+
+`inventory.ini`:
+
+```ini
+[web]
+web1 ansible_host=10.0.0.11 ansible_user=deploy
+```
+
+`playbook.yml`:
+
+```yaml
+- hosts: web
+  become: true
+  vars:
+    domain: example.com
+    http_port: 80
+  tasks:
+    - name: Install nginx
+      ansible.builtin.package:
+        name: nginx
+        state: present
+
+    - name: Write the site's config
+      ansible.builtin.template:
+        src: site.conf.j2
+        dest: "/etc/nginx/conf.d/{{ domain }}.conf"
+        mode: "0644"
+      notify: Restart nginx
+
+    - name: Run nginx
+      ansible.builtin.service:
+        name: nginx
+        state: started
+        enabled: true
+
+  handlers:
+    - name: Restart nginx
+      ansible.builtin.service:
+        name: nginx
+        state: restarted
+```
+
+`templates/site.conf.j2`:
+
+```
+server {
+  listen {{ http_port }};
+  server_name {{ domain }};
+  root /srv/www;
+}
+```
+
+### fettle
+
+`site.fettle`:
+
+```fettle
+data WebVars(domain: string, port: int = 80)
+
+connect all
+  user = "deploy"
+  become = Sudo
+
+group web: WebVars
+  host web1 at "10.0.0.11"
+    domain = "example.com"
+
+apply web as h -> nginxSite(h.vars.domain, port = h.vars.port)
+
+role nginxSite(domain: string, port: int)
+  package "nginx"
+
+  val conf = file "/etc/nginx/conf.d/${domain}.conf"
+    content = render("site.conf.tmpl", domain = domain, port = port)
+    mode = 0o644
+
+  service "nginx"
+    running = true
+    enabled = true
+    on conf -> restart
+```
+
+`site.conf.tmpl`:
+
+```
+@params(domain: string, port: int)
+server {
+  listen ${port};
+  server_name ${domain};
+  root /srv/www;
+}
+```
+
+### What differs
+
+- **The inventory is part of the program.** Hosts, their groups and their variables are declared in
+  `.fettle` files, and the variables have a type: a host of `web` that sets no `domain` is an error
+  of `fettle check`, at the host's line.
+- **Order comes from what resources need.** A path comes after its directory, a user after its
+  groups, an owner after its user, and a resource after what it names in `after` or a trigger
+  (`on conf -> restart` puts the service after the file); otherwise the program's order holds.
+  Removals run last, in reverse.
+- **The handler is a trigger on the resource it watches.** `on conf -> restart` asks for a restart
+  when `conf` changes. A pending restart is recorded on the host before the change, so a run that
+  fails between the change and the restart still restarts on the next run.
+- **The template declares its parameters.** `@params(domain: string, port: int)` is checked against
+  each `render(…)` call; a misspelt name or a wrong type is caught by `fettle check`, not on the
+  host.
+- **`--check --diff` is the normal first step.** `fettle plan web` shows what would change on each
+  host and exits 2 when anything would; `fettle apply web` shows the same plan and asks once.
+
+## Terms
+
+| Ansible | fettle |
+|---|---|
+| playbook | the program: every `.fettle` file of a project |
+| play (`hosts:` + roles) | `apply <group> [as h] -> role(…)` |
+| role | `role name(params)` — a function of typed parameters that declares resources |
+| task, module | a resource (`package "nginx"`, `file "/etc/motd"`) — the end state, not a step |
+| handler, `notify` | a trigger: `on conf -> restart` on the resource that acts |
+| vars, `group_vars`, `host_vars` | a group's variable type (`group web: WebVars`), the group's defaults and each host's values; a role's parameters |
+| Jinja template | a `.tmpl` file with `@params(…)`, rendered by `render(…)` |
+| Jinja filters | methods of the value: `s.toLower()`, `xs.mkString(",")`, `x.toYaml()` ([built-in functions](/reference/functions/)) |
+| Ansible Vault | a `.vault` file and `secret.vault(file, name)` ([secrets in a vault](/reference/vault/)) |
+| inventory | `group` and `host` declarations, with `connect` settings ([reaching a host](/reference/reaching-a-host/)) |
+| `become: true` | `become = Sudo` (or `SudoPassword`, `Doas`) on a `connect`, group or host |
+| `ansible-playbook --check --diff` | `fettle plan` |
+| `ansible-playbook` | `fettle apply` |
+| `ansible web -m command -a …` | `fettle run web -- …` |
+| `serial`, `max_fail_percentage` | `rollout = Batches(size = …, maxFailures = …)` and `--max-failures`, a count of hosts rather than a percentage |
