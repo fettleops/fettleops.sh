@@ -1,14 +1,26 @@
 ---
 title: Getting started
-summary: Build fettle, write a program for one host, check it, plan it, apply it.
+summary: Install fettle, write a program for one host, check it, plan it, apply it.
 weight: 10
 ---
 
 ## Install
 
-fettle has no release yet and no Homebrew formula: build it from source. It is written in
-[Avin](https://avinlang.dev/), so building needs the Avin compiler, and it links libssh2 and
-libsodium statically, so building needs those too (running the binary needs neither):
+On macOS with Apple silicon, install fettle with Homebrew:
+
+```sh
+brew install fettleops/tap/fettle
+fettle --version
+```
+
+The binary links only the system libraries. The machines it manages need nothing installed: an
+ssh login, a POSIX shell, and sudo for changes that need root.
+
+### Building from source
+
+fettle is written in [Avin](https://avinlang.dev/), so building needs the Avin compiler, and it
+links libssh2 and libsodium statically, so building needs those too (running the binary needs
+neither):
 
 ```sh
 brew install avin-lang/tap/avin
