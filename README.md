@@ -10,7 +10,10 @@ CI also fails when a line of any page's code block is over 80 columns (`scripts/
 and when the Ubuntu VPS example page's quoted files differ from fettle's `examples/ubuntu-vps`
 (`scripts/check-quoted-files.py`); run either with `python3` from the repository's root.
 
-`docs/grammars/fettle*.tmLanguage.json` are copies of fettle's own grammars (CI checks they match).
+`docs/grammars/fettle.tmLanguage.json` and `fettle-template.tmLanguage.json` are copies of fettle's
+own grammars (CI checks they match). `jinja-nginx` and `fettle-template-nginx` are this site's own,
+for a template of an nginx configuration: each holds its own copy of the template rules and of a
+small nginx grammar, as juicer does not yet resolve an `include` of another grammar.
 `sh.tmLanguage.json` and `yaml.tmLanguage.json` are copied from juicer's docs; they come from
 [better-shell-syntax](https://github.com/jeff-hykin/better-shell-syntax) and VS Code's YAML
 grammar (converted from [textmate/yaml.tmbundle](https://github.com/textmate/yaml.tmbundle)), both
