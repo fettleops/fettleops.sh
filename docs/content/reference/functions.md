@@ -13,9 +13,9 @@ They work wherever an expression does: a resource's fields, `render(…)`'s argu
 template's `${…}`, `@for` and `@if` lines.
 
 ```fettle
-data App(name: string, port: int, tags: List[string])
+data App(name: string, port: int, tags: [string])
 
-role app(a: App, env: Map[string, string])
+role app(a: App, env: {string: string})
   val name = a.name.toLower()
   val root = pathJoin("/srv", name, "current")
   val settings = env.merge({ "PORT": a.port.toString() })

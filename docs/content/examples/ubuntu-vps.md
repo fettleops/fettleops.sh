@@ -146,7 +146,7 @@ data VpsVars(
   // The account for the person who runs the machine, made beside the image's
   // own `ubuntu`.
   admin: string = "deploy",
-  adminKeys: List[string],
+  adminKeys: [string],
   // Where Let's Encrypt may write about the certificate; `none` registers
   // without an address.
   acmeEmail: string? = none,
@@ -513,7 +513,7 @@ module roles
 
 // The person who runs the machine: an account of their own, their SSH keys,
 // and sudo.
-role operator(name: string, keys: List[string])
+role operator(name: string, keys: [string])
   /* `authorizedKeys` is exclusive: the account's authorized_keys holds these
      keys and no others, so a key taken out of the inventory is taken off the
      machine on the next apply.
@@ -538,7 +538,7 @@ role operator(name: string, keys: List[string])
    each setting, so a file named `00-…` wins over the cloud image's `50-` and
    `60-` files.
    */
-role sshHardening(allowed: List[string])
+role sshHardening(allowed: [string])
   /* `sshd -t` checks the staged file before it replaces the old one: an sshd
      that cannot read its configuration would refuse the next login, fettle's
      own included.
@@ -563,7 +563,7 @@ comment that writes nothing:
 
 <!-- file: roles/sshd-hardening.conf.tmpl -->
 ```fettle-template
-@params(allowed: List[string])
+@params(allowed: [string])
 @/* sshd's drop-in: keys only, no root, only the `allowed` accounts. */
 # Managed by fettle (roles/admin.fettle).
 # Changes here are undone on the next apply.
@@ -600,7 +600,7 @@ import kinds.{ufwAllow, ufwStatus}
    (kinds/ufw.fettle).
    */
 role firewall(
-  allowed: List[string],
+  allowed: [string],
   bantime: duration = 1h,
   maxRetry: int = 5,
 )
@@ -682,7 +682,7 @@ data Database(name: string, owner: string)
    every database in `backups` dumped each night and dumps older than
    `keepDays` deleted.
    */
-role postgresServer(keepDays: int, backups: List[Database])
+role postgresServer(keepDays: int, backups: [Database])
   package "postgresql"
 
   service "postgresql"
@@ -736,7 +736,7 @@ its reader and writes nothing into the script:
 
 <!-- file: roles/pg-backup.sh.tmpl -->
 ```fettle-template
-@params(dir: path, databases: List[string], keepDays: int)
+@params(dir: path, databases: [string], keepDays: int)
 @/* One dump a database, then the dumps older than `keepDays` deleted. */
 #!/bin/sh
 # Managed by fettle (roles/postgres.fettle).
