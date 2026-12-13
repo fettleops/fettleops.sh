@@ -1,0 +1,69 @@
+{
+  "name": "Jinja (nginx)",
+  "scopeName": "text.jinja.nginx",
+  "comment": "A Jinja template of an nginx configuration: Jinja's tags first, nginx for the text between them. Self-contained copies of jinja's and nginx's rules: juicer resolves no include of another grammar until it takes highlighter's GrammarRegistry, after which this file becomes two includes, text.jinja and source.nginx.",
+  "patterns": [
+    { "include": "#jinjaComment" },
+    { "include": "#expression" },
+    { "include": "#statement" },
+    { "include": "#nginx" }
+  ],
+  "repository": {
+    "jinjaComment": {
+      "name": "comment.block.jinja",
+      "begin": "\\{#-?",
+      "end": "-?#\\}"
+    },
+    "expression": {
+      "begin": "\\{\\{-?",
+      "end": "-?\\}\\}",
+      "beginCaptures": { "0": { "name": "keyword.control.delimiter.begin.jinja" } },
+      "endCaptures": { "0": { "name": "keyword.control.delimiter.end.jinja" } },
+      "patterns": [ { "include": "#inside" } ]
+    },
+    "statement": {
+      "begin": "(\\{%[-+]?)\\s*([A-Za-z_][A-Za-z0-9_]*)?",
+      "end": "[-+]?%\\}",
+      "beginCaptures": {
+        "1": { "name": "keyword.control.delimiter.begin.jinja" },
+        "2": { "name": "keyword.control.jinja" }
+      },
+      "endCaptures": { "0": { "name": "keyword.control.delimiter.end.jinja" } },
+      "patterns": [ { "include": "#inside" } ]
+    },
+    "inside": {
+      "patterns": [
+        { "name": "string.quoted.double.jinja", "begin": "\"", "end": "\"", "patterns": [ { "name": "constant.character.escape.jinja", "match": "\\\\." } ] },
+        { "name": "string.quoted.single.jinja", "begin": "'", "end": "'", "patterns": [ { "name": "constant.character.escape.jinja", "match": "\\\\." } ] },
+        { "name": "constant.numeric.jinja", "match": "\\b[0-9]+(\\.[0-9]+)?\\b" },
+        { "name": "keyword.operator.word.jinja", "match": "\\b(and|or|not|in|is|if|else)\\b" },
+        { "name": "constant.language.jinja", "match": "\\b(true|false|none|True|False|None)\\b" },
+        {
+          "match": "(\\|)\\s*([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "keyword.operator.filter.jinja" },
+            "2": { "name": "entity.name.function.filter.jinja" }
+          }
+        },
+        { "name": "keyword.operator.jinja", "match": "==|!=|<=|>=|<|>|\\+|-|\\*|/|%|~|=" },
+        { "name": "punctuation.jinja", "match": "[()\\[\\]{},.:]" },
+        { "name": "variable.other.jinja", "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b" }
+      ]
+    },
+    "nginx": {
+      "patterns": [
+        { "name": "comment.line.number-sign.nginx", "match": "#.*$" },
+        {
+          "match": "^\\s*([A-Za-z_][A-Za-z0-9_]*)\\b",
+          "captures": { "1": { "name": "entity.name.function.directive.nginx" } }
+        },
+        { "name": "string.quoted.double.nginx", "begin": "\"", "end": "\"", "patterns": [ { "name": "constant.character.escape.nginx", "match": "\\\\." } ] },
+        { "name": "string.quoted.single.nginx", "begin": "'", "end": "'", "patterns": [ { "name": "constant.character.escape.nginx", "match": "\\\\." } ] },
+        { "name": "variable.other.nginx", "match": "\\$[A-Za-z_][A-Za-z0-9_]*" },
+        { "name": "constant.numeric.nginx", "match": "\\b[0-9]+[kKmMgGsShdwy]?\\b" },
+        { "name": "constant.language.nginx", "match": "\\b(on|off)\\b" },
+        { "name": "punctuation.nginx", "match": "[{};]" }
+      ]
+    }
+  }
+}

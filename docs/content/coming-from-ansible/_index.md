@@ -59,7 +59,7 @@ web1 ansible_host=10.0.0.11 ansible_user=deploy
 
 `templates/site.conf.j2`:
 
-```jinja
+```jinja-nginx
 server {
   listen {{ http_port }};
   server_name {{ domain }};
@@ -99,7 +99,7 @@ role nginxSite(domain: string, port: int)
 
 `site.conf.tmpl`:
 
-```fettle-template
+```fettle-template-nginx
 @params(domain: string, port: int)
 server {
   listen ${port};
