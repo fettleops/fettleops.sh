@@ -6,6 +6,10 @@ and deployed to GitHub Pages by GitHub Actions.
 
 The wordmark is set in [Iceberg](https://fonts.google.com/specimen/Iceberg) by Cyreal, used under the SIL Open Font License 1.1 (`docs/static/fonts/Iceberg-OFL.txt`).
 
+CI also fails when a line of any page's code block is over 80 columns (`scripts/check-code-width.py`)
+and when the Ubuntu VPS example page's quoted files differ from fettle's `examples/ubuntu-vps`
+(`scripts/check-quoted-files.py`); run either with `python3` from the repository's root.
+
 `docs/grammars/fettle*.tmLanguage.json` are copies of fettle's own grammars (CI checks they match).
 `sh.tmLanguage.json` and `yaml.tmLanguage.json` are copied from juicer's docs; they come from
 [better-shell-syntax](https://github.com/jeff-hykin/better-shell-syntax) and VS Code's YAML

@@ -16,13 +16,15 @@ web1 (debian 12, amd64)
   + directory /etc/nginx/tls                        mode 0750, owner root:root
   + file /etc/nginx/tls/a.example.com.key           (secret)
   + file /etc/nginx/conf.d/a.example.com.conf       9 lines
-  > service nginx                                   start, enable; reload if triggered
+  > service nginx                                   start, enable; reload if tri
+ggered
 web2 (debian 12, amd64)
   ~ file /etc/nginx/conf.d/b.example.com.conf
       @@ -2 +2 @@
       -  listen 80 ssl;
       +  listen 443 ssl;
-  > service nginx                                   reload (file /etc/nginx/conf.d/b.example.com.conf)
+  > service nginx                                   reload (file /etc/nginx/conf
+.d/b.example.com.conf)
 
 Plan: 2 hosts; 4 to create, 1 to change, 0 to remove, 2 actions.
 ```
@@ -51,13 +53,16 @@ trouble it is, the summary counts it, and the exit status is 1:
 web1
   unreachable: ssh deploy@10.0.0.11:22: …
 web2
-  its host key is not trusted: ssh deploy@10.0.0.12:22: …; if that is its key, record it with `fettle trust`
+  its host key is not trusted: ssh deploy@10.0.0.12:22: …; if that is its key, r
+ecord it with `fettle trust`
 db1
   the login was refused: ssh deploy@10.0.0.13:22: …
 db2
-  its scripts cannot run as root: become root: sudo needs a password to run as `root`, …
+  its scripts cannot run as root: become root: sudo needs a password to run as `
+root`, …
 
-Plan: 4 hosts; 0 to create, 0 to change, 0 to remove, 0 actions. 3 hosts unreachable. 1 host not planned.
+Plan: 4 hosts; 0 to create, 0 to change, 0 to remove, 0 actions. 3 hosts unreach
+able. 1 host not planned.
 ```
 
 A host is `unreachable` when it was not connected to, its key is not trusted, its login was refused
@@ -139,7 +144,8 @@ not planned or timed out counts as failed:
 web1  [1/2]  changed 0, failed 1
 web2  [2/2]  changed 2
 db1   not run
-web1, web2, db1: done in 6 s. 2 changed, 1 failed, 0 unreachable. 1 host not run.
+web1, web2, db1: done in 6 s. 2 changed, 1 failed, 0 unreachable. 1 host not run
+.
 ```
 
 - `apply --stop-on-failure` stops a host at its first failed resource: everything after it on that
@@ -262,7 +268,10 @@ cron "backup"
   schedule = "0 3 * * *"
   user = "deploy"
   command = sh"/usr/local/bin/backup --all >/dev/null 2>&1"
-  environment = { "PATH": "/usr/local/bin:/usr/bin:/bin", "BACKUP_TARGET": "/srv/backup" }
+  environment = {
+    "PATH": "/usr/local/bin:/usr/bin:/bin",
+    "BACKUP_TARGET": "/srv/backup",
+  }
 ```
 
 `schedule` is cron's five fields or one of `@reboot`, `@hourly`, `@daily`, `@midnight`, `@weekly`,
@@ -301,7 +310,9 @@ A `blockInFile` is a block of lines between two marker lines, Ansible's `blockin
 ```fettle
 val sftp = blockInFile "/etc/ssh/sshd_config"
   name = "sftp"
-  block = "Match Group sftp\n  ChrootDirectory %h\n  ForceCommand internal-sftp\n"
+  block = "Match Group sftp\n"
+    + "  ChrootDirectory %h\n"
+    + "  ForceCommand internal-sftp\n"
   validate = cmd("sshd", "-t", "-f", staged)
 
 service "ssh"

@@ -48,7 +48,8 @@ error[E0210]: a secret cannot be interpolated into a string
 9 |     content = "password=${pw}\n"
   |                           ^^ a secret
   |
-help: pass it as a field that takes a secret, or on a command's standard input with `.stdin(…)`; `secret.concat` joins text to a secret
+help: pass it as a field that takes a secret, or on a command's standard input w
+ith `.stdin(…)`; `secret.concat` joins text to a secret
 ```
 
 No encoder (`toJson`, `toYaml`, …) writes a secret either. `secret.file("~/secrets/a.key")` reads a

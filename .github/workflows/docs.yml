@@ -42,13 +42,30 @@ jobs:
       # docs/grammars/ highlights the site's fettle and template fences with copies of the grammars
       # in fettle's own grammars/, which are canonical. A copy that drifted would colour the site by
       # a language fettle no longer speaks, so the build fails until it is copied over again.
-      - name: Check out fettle's grammars
+      - name: Check out fettle's grammars and the example the site quotes
         uses: actions/checkout@v6
         with:
           repository: fettleops/fettle
           ref: dev
           path: fettle-src
-          sparse-checkout: grammars
+          sparse-checkout: |
+            grammars
+            examples/ubuntu-vps
+
+      # Every line of a code block fits an 80-column terminal: a long command is split with `\`,
+      # and long output is shown wrapped at column 80, as the terminal shows it.
+      - name: Check every code-block line is at most 80 columns
+        run: python3 -I scripts/check-code-width.py docs/content
+
+      # The example page quotes each file of fettle's examples/ubuntu-vps verbatim, under a
+      # `<!-- file: … -->` marker. A file changed in fettle fails the build until the page quotes
+      # it again; the vault and the key file are the reader's own, so the page does not quote them.
+      - name: Check the example page quotes the example's files verbatim
+        run: >
+          python3 -I scripts/check-quoted-files.py
+          docs/content/examples/ubuntu-vps.md
+          fettle-src/examples/ubuntu-vps
+          --unquoted secrets.vault files/admin.pub
 
       - name: Check the grammars have not drifted from fettle's
         run: |

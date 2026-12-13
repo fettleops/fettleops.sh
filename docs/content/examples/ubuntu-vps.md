@@ -31,11 +31,16 @@ fettle needs nothing on the server but `sshd` and a POSIX shell: no agent and no
 The program has one host, `web1` at `203.0.113.10`, serving `app.example.com`. To run it
 against a machine of your own:
 
-1. Copy `examples/ubuntu-vps` somewhere of your own.
-2. In `inventory.fettle`, change the `host` line's address, the host's `domain` (a DNS name whose
-   A record points at the machine: Let's Encrypt issues the certificate for it), and `adminKeys`
-   (your public SSH keys, for the `deploy` account).
-3. Replace `secrets.vault` with a vault of your own holding the database password. `fettle vault
+1. Copy `examples/ubuntu-vps` somewhere of your own, and work in that directory.
+2. In `inventory.fettle`, change the `host` line's address and the host's `domain` (a DNS name
+   whose A record points at the machine: Let's Encrypt issues the certificate for it).
+3. Put your public SSH key, the one the `deploy` account will accept, in `files/admin.pub`:
+
+   ```sh
+   cp ~/.ssh/id_ed25519.pub files/admin.pub
+   ```
+
+4. Replace `secrets.vault` with a vault of your own holding the database password. `fettle vault
    create` opens your editor on the plaintext and seals it with a passphrase when you close it:
 
    ```sh
@@ -49,7 +54,7 @@ against a machine of your own:
    helloDbPassword = "a long random password"
    ```
 
-4. Check the program, record the server's host key, see the plan, and apply it:
+5. Check the program, record the server's host key, see the plan, and apply it:
 
    ```sh
    fettle check
@@ -80,6 +85,7 @@ roles/app.fettle            appServer: the Python app under systemd
 roles/web.fettle            nginxSite: nginx and Let's Encrypt
 roles/*.tmpl                seven templates of config files
 files/hello.py              the app
+files/admin.pub             the operator's public SSH key
 secrets.vault               the database password, encrypted
 ```
 
@@ -97,17 +103,20 @@ host, and `become = Sudo` is Ansible's `become: true`. The `apply` block at the 
 playbook: every host of the group `vps` gets these roles, in this order, with its own variables
 (`h.vars`). `h.login` is the account fettle logs in as, which `sshHardening` must keep allowed.
 
-The database password is read from the vault once, as a `secret`: fettle never prints a secret,
-and the language will not compare one or put it in a string by accident, so it cannot leak into a
-plan, a log or a file's diff.
+The operator's key is read from `files/admin.pub` by `local`, when the program is checked, so the
+key file is part of the program and a missing one fails `fettle check`. The database password is
+read from the vault once, as a `secret`: fettle never prints a secret, and the language will not
+compare one or put it in a string by accident, so it cannot leak into a plan, a log or a file's
+diff.
 
+<!-- file: inventory.fettle -->
 ```fettle
-/*
-  The inventory: which machines there are, what is particular to each, and which roles they get.
-  It plays the part of Ansible's inventory, group_vars and site playbook at once. To use the
-  example on your own VPS, change the `host` line, its `domain`, and `adminKeys`, and make your
-  own `secrets.vault`; nothing in `roles/` names a machine.
-*/
+/* The inventory: which machines there are, what is particular to each, and
+   which roles they get. It plays the part of Ansible's inventory, group_vars
+   and site playbook at once. To use the example on your own VPS, change the
+   `host` line and its `domain`, put your public SSH key in files/admin.pub,
+   and make your own `secrets.vault`; nothing in `roles/` names a machine.
+   */
 import roles.{
   App,
   Database,
@@ -119,31 +128,38 @@ import roles.{
   nginxSite,
   operator,
   postgresServer,
-  sshHardening
+  sshHardening,
 }
 
-// The variables every VPS has, with their types. Ansible's group_vars are untyped; here a host
-// that leaves out a field with no default, or gives a string where a size belongs, is an error at
-// `fettle check`, before any machine is touched.
+/* The variables every VPS has, with their types. Ansible's group_vars are
+   untyped; here a host that leaves out a field with no default, or gives a
+   string where a size belongs, is an error at `fettle check`, before any
+   machine is touched.
+   */
 data VpsVars(
   hostname: string,
-  // A DNS name that points at the machine: Let's Encrypt issues the certificate for it.
+  // A DNS name that points at the machine: Let's Encrypt issues the
+  // certificate for it.
   domain: string,
   timezone: string = "UTC",
   swap: size = 1GiB,
-  // The account for the person who runs the machine, made beside the image's own `ubuntu`.
+  // The account for the person who runs the machine, made beside the image's
+  // own `ubuntu`.
   admin: string = "deploy",
   adminKeys: List[string],
-  // Where Let's Encrypt may write about the certificate; `none` registers without an address.
+  // Where Let's Encrypt may write about the certificate; `none` registers
+  // without an address.
   acmeEmail: string? = none,
   appWorkers: int = 2,
   // How many days of nightly database dumps to keep.
-  backupDays: int = 14
+  backupDays: int = 14,
 )
 
-// How fettle reaches every host: as the cloud image's default user, which may sudo without a
-// password, with each resource applied as root (Ansible's `become: true`). fettle needs nothing on
-// the machine but sshd and a POSIX shell.
+/* How fettle reaches every host: as the cloud image's default user, which may
+   sudo without a password, with each resource applied as root (Ansible's
+   `become: true`). fettle needs nothing on the machine but sshd and a POSIX
+   shell.
+   */
 connect all
   user = "ubuntu"
   become = Sudo
@@ -151,33 +167,37 @@ connect all
 // The group's settings are defaults; a host's own lines win.
 group vps: VpsVars
   timezone = "America/Montreal"
-  adminKeys = [
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC77T4Na0pyBiYXQLguOpYuiUKCEV4/D+/ymcOJDvsj5 deploy@example",
-  ]
-  // The address fettle connects to, and the public name whose DNS A record points at it.
+  // `local` reads a file of the project when the program is checked.
+  adminKeys = [local("files/admin.pub").trim()]
+  /* The address fettle connects to, and the public name whose DNS A record
+     points at it.
+     */
   host web1 at "203.0.113.10"
     hostname = "web1"
     domain = "app.example.com"
     swap = 2GiB
 
-// The one secret, read from a vault sealed at rest and committed beside the program. Its value is
-// a `secret`: fettle never prints it, and it cannot be compared or put into a string by mistake.
+// The one secret, read from a vault sealed at rest and committed beside the
+// program. Its value is a `secret`: fettle never prints it, and it cannot be
+// compared or put into a string by mistake.
 val dbPassword = secret.vault("secrets.vault", "helloDbPassword")
 
-val hello = App(name = "hello", port = 8000, database = Database(name = "hello", owner = "hello"))
+val helloDb = Database(name = "hello", owner = "hello")
+val hello = App(name = "hello", port = 8000, database = helloDb)
 
-// Every host of `vps` gets these roles, applied in this order on each run. `h` is the host, and
-// `h.vars` its `VpsVars`; `h.login` is the account fettle logs in as, which must stay allowed by
-// sshd.
+/* Every host of `vps` gets these roles, applied in this order on each run.
+   `h` is the host, and `h.vars` its `VpsVars`; `h.login` is the account
+   fettle logs in as, which must stay allowed by sshd.
+   */
 apply vps as h ->
   baseSystem(h.vars.hostname, h.vars.timezone, h.vars.swap)
   operator(h.vars.admin, h.vars.adminKeys)
   sshHardening([h.login, h.vars.admin])
   firewall(["OpenSSH", "80/tcp", "443/tcp"])
-  postgresServer(h.vars.backupDays, [hello.database])
-  database(hello.database, dbPassword)
+  postgresServer(h.vars.backupDays, [helloDb])
+  database(helloDb, dbPassword)
   appServer(hello, h.vars.appWorkers, dbPassword)
-  nginxSite(Site(h.vars.domain, upstreamPort = hello.port, acmeEmail = h.vars.acmeEmail))
+  nginxSite(Site(h.vars.domain, hello.port, h.vars.acmeEmail))
 ```
 
 ### kinds/system.fettle
@@ -191,34 +211,45 @@ where `ok` is false, and fettle probes again afterwards and fails the resource i
 not hold, so a kind cannot be run without asking first and cannot claim a change that did not
 happen.
 
-```fettle
-/*
-  Resource kinds of this project's own, for what fettle has no built-in kind for. A `kind` is what
-  an Ansible user writes a custom module in Python for, in four lines: `probe` reads the state on
-  the machine, `ok` says from what it printed whether the state is right, `apply` puts it right,
-  and `show` is the line `fettle plan` prints when it is not. fettle runs `apply` only where `ok`
-  is false, then probes again and fails the resource if `ok` still does not hold, so a kind is
-  idempotent by construction: it has no way to run a command without asking first.
+Each command is written `cmd"…"`, as it would be typed at a prompt: the text splits into words at
+spaces, each `${…}` is one word whatever it holds, and no shell runs, so nothing in a value can
+be read as shell syntax.
 
-  Every probe of a host runs in one SSH round trip at plan time, with the built-in kinds' own.
-  The roles import these kinds as they would a role: `import kinds.{sysctl}`.
-*/
+<!-- file: kinds/system.fettle -->
+```fettle
+/* Resource kinds of this project's own, for what fettle has no built-in kind
+   for. A `kind` is what an Ansible user writes a custom module in Python for,
+   in four lines: `probe` reads the state on the machine, `ok` says from what
+   it printed whether the state is right, `apply` puts it right, and `show` is
+   the line `fettle plan` prints when it is not. fettle runs `apply` only where
+   `ok` is false, then probes again and fails the resource if `ok` still does
+   not hold, so a kind is idempotent by construction: it has no way to run a
+   command without asking first.
+
+   Every probe of a host runs in one SSH round trip at plan time, with the
+   built-in kinds' own. The roles import these kinds as they would a role:
+   `import kinds.{sysctl}`.
+   */
 module kinds
 
-// A kernel setting of the running system, as `sysctl -w` sets it. It does not outlive a reboot:
-// the role that uses it writes the same setting to /etc/sysctl.d too.
+/* A kernel setting of the running system, as `sysctl -w` sets it. It does not
+   outlive a reboot: the role that uses it writes the same setting to
+   /etc/sysctl.d too.
+   */
 kind sysctl(key: string, value: string)
-  probe = cmd("sysctl", "-n", key)
+  probe = cmd"sysctl -n ${key}"
   ok = probe.stdout.trim() == value
-  apply = cmd("sysctl", "-w", "${key}=${value}")
+  apply = cmd"sysctl -w ${key}=${value}"
   show = "${key} = ${probe.stdout.trim()} -> ${value}"
 
-// The machine's host name. `hostnamectl` changes the running name and writes /etc/hostname in one
-// step, so there is nothing else to keep in step with it.
+/* The machine's host name. `hostnamectl` changes the running name and writes
+   /etc/hostname in one step, so there is nothing else to keep in step with
+   it.
+   */
 kind hostname(name: string)
-  probe = cmd("hostnamectl", "hostname")
+  probe = cmd"hostnamectl hostname"
   ok = probe.stdout.trim() == name
-  apply = cmd("hostnamectl", "hostname", name)
+  apply = cmd"hostnamectl hostname ${name}"
   show = "${probe.stdout.trim()} -> ${name}"
 ```
 
@@ -228,36 +259,47 @@ The firewall as two kinds. `ufwAllow "443/tcp"` is one rule; `ufwStatus "active"
 switched on. A `match` on a string with a last arm that `fail`s stops the plan with that message
 for a title the kind does not know, before anything has run.
 
+`ufwStatus` also declares an action, `reload`. An action is a command a kind offers that runs
+only when a trigger fires it, as a service's `reload` does: the firewall role fires it when ufw's
+default policy changes.
+
+<!-- file: kinds/ufw.fettle -->
 ```fettle
-// ufw, Ubuntu's firewall front end: a rule that lets traffic in, and the firewall switched on.
+/* ufw, Ubuntu's firewall front end: a rule that lets traffic in, and the
+   firewall switched on.
+   */
 module kinds
 
-/*
-  One `ufw allow` rule, titled by ufw's own words for it: an application profile (`OpenSSH`) or a
-  port and protocol (`443/tcp`). `ufw show added` lists the rules as the commands that added them,
-  whether or not the firewall is on yet, so the rule is in place when one of those lines is
-  exactly `ufw allow <rule>`.
-*/
+/* One `ufw allow` rule, titled by ufw's own words for it: an application
+   profile (`OpenSSH`) or a port and protocol (`443/tcp`). `ufw show added`
+   lists the rules as the commands that added them, whether or not the
+   firewall is on yet, so the rule is in place when one of those lines is
+   exactly `ufw allow <rule>`.
+   */
 kind ufwAllow(rule: string)
-  probe = cmd("ufw", "show", "added")
+  probe = cmd"ufw show added"
   ok = probe.stdout.split("\n").contains("ufw allow ${rule}")
-  apply = cmd("ufw", "allow", rule)
+  apply = cmd"ufw allow ${rule}"
   show = "allow ${rule}"
 
-/*
-  The firewall's state, `active` or `inactive`, as the first line of `ufw status` reports it.
-  `--force` answers ufw's "may disrupt existing ssh connections" question, which fettle has no
-  terminal to answer; the role makes sure the SSH rule is in place first. Any other title stops
-  the plan with the message, before anything runs.
-*/
+/* The firewall's state, `active` or `inactive`, as the first line of
+   `ufw status` reports it. `--force` answers ufw's "may disrupt existing ssh
+   connections" question, which fettle has no terminal to answer; the role
+   makes sure the SSH rule is in place first. Any other title stops the plan
+   with the message, before anything runs. `reload` is an action: it runs
+   only when a trigger fires it, as a service's `reload` does.
+   */
 kind ufwStatus(state: string)
-  probe = cmd("ufw", "status")
+  probe = cmd"ufw status"
   ok = probe.stdout.split("\n").contains("Status: ${state}")
   apply = match state
-    "active" -> cmd("ufw", "--force", "enable")
-    "inactive" -> cmd("ufw", "disable")
+    "active" -> cmd"ufw --force enable"
+    "inactive" -> cmd"ufw disable"
     other -> fail "ufw's status is `active` or `inactive`, not `${other}`"
-  show = if probe.stdout.startsWith("Status: active") then "active -> ${state}" else "inactive -> ${state}"
+  action reload = cmd"ufw reload"
+  show = match probe.stdout.startsWith("Status: active")
+    true -> "active -> ${state}"
+    false -> "inactive -> ${state}"
 ```
 
 ### kinds/postgres.fettle
@@ -267,41 +309,54 @@ into a command only on its standard input: here psql reads the `CREATE ROLE` sta
 the password is never on a command line (where `ps` would show it), in the plan or in a log.
 `secret.concat` builds a secret from text and secrets; the result is still a secret.
 
-```fettle
-/*
-  PostgreSQL's own objects: a role that may log in, and a database. Both talk to the server with
-  psql through its local socket, so the resources that use them run `as "postgres"`, the
-  superuser account that socket lets in without a password.
+The SQL is written in `"""…"""` text, which holds quotes as they are and may run over lines: the
+closing quotes set a margin, which is taken off every line. The probe sees whether a role exists,
+not its password, so setting the password of a role that is already there is the action
+`setPassword`, which runs only when a trigger fires it.
 
-  psql reads the SQL on its standard input, and `:'r'` and `:"r"` in it are the variable set with
-  `-v r=…`, quoted by psql as a literal and as a name: no value is ever spliced into SQL text.
-*/
+<!-- file: kinds/postgres.fettle -->
+```fettle
+/* PostgreSQL's own objects: a role that may log in, and a database. Both talk
+   to the server with psql through its local socket, so the resources that use
+   them run `as "postgres"`, the superuser account that socket lets in without
+   a password.
+
+   psql reads the SQL on its standard input, and `:'r'` and `:"r"` in it are
+   the variable set with `-v r=…`, quoted by psql as a literal and as a name:
+   no value is ever spliced into SQL text.
+   */
 module kinds
 
-/*
-  A role that may log in with `password`, made if it is missing. The password is a `secret`, so
-  fettle lets it reach the machine on `apply`'s standard input only: never in a command line, the
-  plan, or a log. What the probe can see is whether the role exists, not what its password is, so
-  a password changed in the vault is the business of a trigger (the `app` role has one). The
-  password is dollar-quoted, so a quote or a backslash in it is just a character.
-*/
+/* A role that may log in with `password`, made if it is missing. The password
+   is a `secret`, so fettle lets it reach the machine on standard input only:
+   never in a command line, the plan, or a log. It is dollar-quoted, so a
+   quote or a backslash in it is just a character.
+
+   The probe sees whether the role exists, not what its password is, so
+   `apply` never touches the password of a role that is there. Setting it is
+   the action `setPassword`, which runs only when a trigger fires it: the
+   `app` role fires it when the file that holds the password changes.
+   */
 kind pgRole(name: string, password: secret)
-  probe = cmd("psql", "-tA", "-v", "r=${name}").stdin(
-    "SELECT 1 FROM pg_roles WHERE rolname = :'r';\n"
-  )
+  probe = cmd"psql -tA -v r=${name}".stdin("""
+    SELECT 1 FROM pg_roles WHERE rolname = :'r';
+    """)
   ok = probe.stdout.trim() == "1"
-  apply = cmd("psql", "-v", "ON_ERROR_STOP=1", "-v", "r=${name}").stdin(
-    secret.concat("CREATE ROLE :\"r\" LOGIN PASSWORD $pw$", password, "$pw$;\n")
+  apply = cmd"psql -v ON_ERROR_STOP=1 -v r=${name}".stdin(
+    secret.concat("""CREATE ROLE :"r" LOGIN PASSWORD $p$""", password, "$p$;"),
+  )
+  action setPassword = cmd"psql -v ON_ERROR_STOP=1 -v r=${name}".stdin(
+    secret.concat("""ALTER ROLE :"r" PASSWORD $p$""", password, "$p$;"),
   )
   show = "create role ${name}"
 
 // A database owned by `owner`, made with createdb if it is missing.
 kind pgDatabase(name: string, owner: string)
-  probe = cmd("psql", "-tA", "-v", "d=${name}").stdin(
-    "SELECT 1 FROM pg_database WHERE datname = :'d';\n"
-  )
+  probe = cmd"psql -tA -v d=${name}".stdin("""
+    SELECT 1 FROM pg_database WHERE datname = :'d';
+    """)
   ok = probe.stdout.trim() == "1"
-  apply = cmd("createdb", "--owner", owner, name)
+  apply = cmd"createdb --owner ${owner} ${name}"
   show = "create database ${name} owned by ${owner}"
 ```
 
@@ -313,78 +368,110 @@ field has a type the checker knows (`mode = 0o440`, `swap: size`, `bantime: dura
 
 Three things to notice. `match host.distro` stops the run on anything but Ubuntu, using a fact
 fettle gathers when it connects. `command "swapfile"` uses `creates`, so it runs only while
-`/swapfile` is missing, as Ansible's `creates:` does. And each kernel setting is written twice,
-once by the `sysctl` kind for the running kernel and once into `/etc/sysctl.d` for the next boot,
-from one map, so the two cannot disagree.
+`/swapfile` is missing, as Ansible's `creates:` does, and `command "swapon"` runs only when
+`swapfile` has just run (`on swapfile -> run`), as an Ansible handler would. And each kernel
+setting is written twice, once by the `sysctl` kind for the running kernel and once into
+`/etc/sysctl.d` for the next boot, from one map, so the two cannot disagree.
 
+<!-- file: roles/base.fettle -->
 ```fettle
-/*
-  The machine itself: its name, clock, swap, base packages and unattended security upgrades.
-  Every file in `roles/` is in the module `roles`, which the inventory imports from.
-*/
+/* The machine itself: its name, clock, swap, base packages and unattended
+   security upgrades. Every file in `roles/` is in the module `roles`, which
+   the inventory imports from.
+   */
 module roles
 
 import kinds.{hostname, sysctl}
 
-val basePackages = ["ca-certificates", "curl", "git", "htop", "rsync", "unzip", "vim"]
+val basePackages = [
+  "ca-certificates",
+  "curl",
+  "git",
+  "htop",
+  "rsync",
+  "unzip",
+  "vim",
+]
 
-// The kernel settings, applied now and at every boot: swap only under real memory pressure, and
-// keep the file system's caches a little longer.
+// The kernel settings, applied now and at every boot: swap only under real
+// memory pressure, and keep the file system's caches a little longer.
 val kernelSettings = { "vm.swappiness": "10", "vm.vfs_cache_pressure": "50" }
 
 role baseSystem(name: string, timezone: string, swap: size)
-  // The paths and package names below are Ubuntu's. `host.distro` is a fact gathered when fettle
-  // connects; on any other system the run stops here with this message, before anything changes.
+  /* The paths and package names below are Ubuntu's. `host.distro` is a fact
+     gathered when fettle connects; on any other system the run stops here
+     with this message, before anything changes.
+     */
   val _ = match host.distro
     Ubuntu(version) -> version
     other -> fail "these roles are written for Ubuntu, not ${other}"
 
-  // The host name. On a cloud image cloud-init sets it back from the provider's metadata at every
-  // boot unless told to keep it.
+  /* The host name. On a cloud image cloud-init sets it back from the
+     provider's metadata at every boot unless told to keep it.
+     */
   file "/etc/cloud/cloud.cfg.d/99-fettle-hostname.cfg"
     content = "preserve_hostname: true\n"
 
-  // The name resolves locally first, so `sudo` never waits on DNS for it. `replaces` takes the
-  // place of the image's own 127.0.1.1 line rather than adding a second one.
+  /* The name resolves locally first, so `sudo` never waits on DNS for it.
+     `replaces` takes the place of the image's own 127.0.1.1 line rather than
+     adding a second one.
+     */
   lineInFile "/etc/hosts"
     line = "127.0.1.1 ${name}"
     replaces = "127\\.0\\.1\\.1[[:space:]].*"
 
   hostname name
 
-  // The time zone is what `timedatectl set-timezone` writes: a link and a file.
+  /* The time zone is what `timedatectl set-timezone` writes: a link and a
+     file.
+     */
   symlink "/etc/localtime"
     target = "/usr/share/zoneinfo/${timezone}"
 
   file "/etc/timezone"
     content = "${timezone}\n"
 
-  // Packages next to each other install in one apt transaction, and the index is refreshed at most
-  // once a run.
+  /* Packages next to each other install in one apt transaction, and the
+     index is refreshed at most once a run.
+     */
   for p in basePackages
     package p
 
-  // A swap file, so a burst of memory use slows the machine down rather than killing a process.
-  // `creates` makes the command idempotent: it runs only while /swapfile does not exist.
-  command "swapfile"
-    run = sh"fallocate -l ${swap.toString()} /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile"
+  /* A swap file, so a burst of memory use slows the machine down rather than
+     killing a process. `creates` makes the command idempotent: it runs only
+     while /swapfile does not exist.
+     */
+  val swapfile = command "swapfile"
+    run = sh"fallocate -l ${swap.toString()} /swapfile && chmod 600 /swapfile"
     creates = "/swapfile"
+
+  /* `on swapfile -> run` is this command's guard: it runs only in a run that
+     made the file, to format it as swap and switch it on.
+     */
+  command "swapon"
+    run = sh"mkswap /swapfile && swapon /swapfile"
+    on swapfile -> run
 
   lineInFile "/etc/fstab"
     line = "/swapfile none swap sw 0 0"
 
-  // Each setting twice: `sysctl` (kinds/system.fettle) for the running kernel, the file for the
-  // next boot. Ansible's sysctl module does both in one task.
+  /* Each setting twice: `sysctl` (kinds/system.fettle) for the running
+     kernel, the file for the next boot. Ansible's sysctl module does both in
+     one task.
+     */
   for (key, value) in kernelSettings
     sysctl key
       value = value
 
   file "/etc/sysctl.d/90-fettle.conf"
-    content = lines(for (key, value) in kernelSettings yield "${key} = ${value}")
+    content = lines(
+      for (key, value) in kernelSettings yield "${key} = ${value}",
+    )
 
-  // Security updates installed every day, unattended. Which updates count is Ubuntu's own
-  // `50unattended-upgrades`, which allows only the security pocket; this adds a nightly reboot
-  // when an update needs one (a new kernel), at a quiet hour.
+  // Security updates installed every day, unattended. Which updates count is
+  // Ubuntu's own `50unattended-upgrades`, which allows only the security
+  // pocket; the files below add a nightly reboot when an update needs one (a
+  // new kernel), at a quiet hour.
   package "unattended-upgrades"
 
   file "/etc/apt/apt.conf.d/20auto-upgrades"
@@ -393,7 +480,7 @@ role baseSystem(name: string, timezone: string, swap: size)
         "APT::Periodic::Update-Package-Lists \"1\";",
         "APT::Periodic::Unattended-Upgrade \"1\";",
         "APT::Periodic::AutocleanInterval \"7\";",
-      ]
+      ],
     )
 
   file "/etc/apt/apt.conf.d/52fettle-unattended"
@@ -402,7 +489,7 @@ role baseSystem(name: string, timezone: string, swap: size)
         "Unattended-Upgrade::Remove-Unused-Dependencies \"true\";",
         "Unattended-Upgrade::Automatic-Reboot \"true\";",
         "Unattended-Upgrade::Automatic-Reboot-Time \"04:30\";",
-      ]
+      ],
     )
 
   service "unattended-upgrades"
@@ -417,54 +504,69 @@ checker on the new content before it replaces the old file (`staged` is the stag
 a broken sudoers file or sshd configuration is refused rather than installed. And the trigger `on
 conf -> reload` is Ansible's handler: sshd reloads once, at the end, only if its file changed.
 
+<!-- file: roles/admin.fettle -->
 ```fettle
-/*
-  Who may log in, and how: the operator's own account with sudo, and an sshd that accepts keys
-  only.
-*/
+/* Who may log in, and how: the operator's own account with sudo, and an sshd
+   that accepts keys only.
+   */
 module roles
 
-// The person who runs the machine: an account of their own, their SSH keys, and sudo.
+// The person who runs the machine: an account of their own, their SSH keys,
+// and sudo.
 role operator(name: string, keys: List[string])
-  // `authorizedKeys` is exclusive: the account's authorized_keys holds these keys and no others,
-  // so a key taken out of the inventory is taken off the machine on the next apply.
+  /* `authorizedKeys` is exclusive: the account's authorized_keys holds these
+     keys and no others, so a key taken out of the inventory is taken off the
+     machine on the next apply.
+     */
   user name
     shell = "/bin/bash"
     groups = ["sudo", "adm"]
     authorizedKeys = keys
 
-  // A sudoers file with a mistake in it can lock everyone out of sudo. `validate` runs `visudo`
-  // on the staged copy (`staged`) and the file is moved into place only if it passes.
+  /* A sudoers file with a mistake in it can lock everyone out of sudo.
+     `validate` runs `visudo` on the staged copy (`staged`) and the file is
+     moved into place only if it passes.
+     */
   file "/etc/sudoers.d/90-${name}"
     content = "${name} ALL=(ALL) NOPASSWD: ALL\n"
     mode = 0o440
-    validate = cmd("visudo", "-cf", staged)
+    validate = cmd"visudo -cf ${staged}"
 
-// sshd accepts keys only, never a password and never root, and only from the `allowed` accounts.
-// Ubuntu's sshd_config reads `sshd_config.d/*.conf` before its own lines and keeps the first value
-// it sees for each setting, so a file named `00-…` wins over the cloud image's `50-` and `60-`
-// files.
+/* sshd accepts keys only, never a password and never root, and only from the
+   `allowed` accounts. Ubuntu's sshd_config reads the `.conf` files in
+   `sshd_config.d` before its own lines and keeps the first value it sees for
+   each setting, so a file named `00-…` wins over the cloud image's `50-` and
+   `60-` files.
+   */
 role sshHardening(allowed: List[string])
-  // `sshd -t` checks the staged file before it replaces the old one: an sshd that cannot read its
-  // configuration would refuse the next login, fettle's own included.
+  /* `sshd -t` checks the staged file before it replaces the old one: an sshd
+     that cannot read its configuration would refuse the next login, fettle's
+     own included.
+     */
   val conf = file "/etc/ssh/sshd_config.d/00-hardening.conf"
     content = render("sshd-hardening.conf.tmpl", allowed = allowed.unique())
     mode = 0o644
-    validate = cmd("sshd", "-t", "-f", staged)
+    validate = cmd"sshd -t -f ${staged}"
 
-  // A reload, not a restart: sshd rereads its configuration and the open sessions, fettle's among
-  // them, stay up. `enabled` is left alone because Ubuntu starts sshd from `ssh.socket`.
+  /* A reload, not a restart: sshd rereads its configuration and the open
+     sessions, fettle's among them, stay up. `enabled` is left alone because
+     Ubuntu starts sshd from `ssh.socket`.
+     */
   service "ssh"
     running = true
     on conf -> reload
 ```
 
 `render` fills a template with typed arguments. A template begins with `@params`, which `fettle
-check` checks every call against; `${…}` is any expression of the language:
+check` checks every call against; `${…}` is any expression of the language, and `@/* … */` is a
+comment that writes nothing:
 
+<!-- file: roles/sshd-hardening.conf.tmpl -->
 ```fettle-template
-@params(allowed: List[string]) // sshd's drop-in: keys only, no root, only the `allowed` accounts
-# Managed by fettle (roles/admin.fettle); changes here are undone on the next apply.
+@params(allowed: List[string])
+@/* sshd's drop-in: keys only, no root, only the `allowed` accounts. */
+# Managed by fettle (roles/admin.fettle).
+# Changes here are undone on the next apply.
 PermitRootLogin no
 PasswordAuthentication no
 KbdInteractiveAuthentication no
@@ -480,46 +582,57 @@ AllowUsers ${allowed.mkString(" ")}
 
 The order matters here: ufw is switched on only after the rule that lets SSH in is in place, or
 the session fettle is working through would be cut. Resources run in the order they are written,
-and the plan below shows them in that order.
+and the plan below shows them in that order. `on policy -> reload` fires the `reload` action of
+the project's own `ufwStatus` kind exactly as it would fire a service's.
 
+<!-- file: roles/firewall.fettle -->
 ```fettle
-/*
-  The firewall and the guard on SSH: ufw lets in only what `allowed` names, and fail2ban bans an
-  address that keeps failing to log in.
-*/
+/* The firewall and the guard on SSH: ufw lets in only what `allowed` names,
+   and fail2ban bans an address that keeps failing to log in.
+   */
 module roles
 
 import kinds.{ufwAllow, ufwStatus}
 
-// `allowed` holds ufw's own rule words: an application profile such as `OpenSSH`, or a port and
-// protocol such as `443/tcp`. The rules and the switch are the project's own kinds `ufwAllow` and
-// `ufwStatus` (kinds/ufw.fettle).
-role firewall(allowed: List[string], bantime: duration = 1h, maxRetry: int = 5)
+/* `allowed` holds ufw's own rule words: an application profile such as
+   `OpenSSH`, or a port and protocol such as `443/tcp`. The rules and the
+   switch are the project's own kinds `ufwAllow` and `ufwStatus`
+   (kinds/ufw.fettle).
+   */
+role firewall(
+  allowed: List[string],
+  bantime: duration = 1h,
+  maxRetry: int = 5,
+)
   package "ufw"
 
-  // Drop what no rule allows: what `ufw default deny incoming` writes, kept as a line of ufw's
-  // own file. A changed policy is put into effect by `ufw reload`.
+  /* Drop what no rule allows: what `ufw default deny incoming` writes, kept
+     as a line of ufw's own file.
+     */
   val policy = lineInFile "/etc/default/ufw"
     line = "DEFAULT_INPUT_POLICY=\"DROP\""
     replaces = "DEFAULT_INPUT_POLICY=.*"
 
-  command "ufw-reload"
-    run = cmd("ufw", "reload")
-    on policy -> run
-
-  // The rules are added before the firewall is switched on: enabling ufw first, with its policy
-  // of dropping everything, would cut off the SSH session fettle is working through. Resources run
-  // in the order they are written, so the order here is the order on the machine.
+  /* The rules are added before the firewall is switched on: enabling ufw
+     first, with its policy of dropping everything, would cut off the SSH
+     session fettle is working through. Resources run in the order they are
+     written, so the order here is the order on the machine.
+     */
   for rule in allowed
     ufwAllow rule
 
+  /* A changed policy is put into effect by `ufw reload`, an action of the
+     `ufwStatus` kind that runs only when a trigger fires it.
+     */
   ufwStatus "active"
+    on policy -> reload
 
   service "ufw"
     running = true
     enabled = true
 
-  // fail2ban reads sshd's failures from the systemd journal, which needs python3-systemd.
+  // fail2ban reads sshd's failures from the systemd journal, which needs
+  // python3-systemd.
   package "fail2ban"
   package "python3-systemd"
 
@@ -534,8 +647,10 @@ role firewall(allowed: List[string], bantime: duration = 1h, maxRetry: int = 5)
 
 The jail's template. A `duration` such as `1h` is written as `1h`, the form fail2ban reads:
 
+<!-- file: roles/sshd.jail.tmpl -->
 ```fettle-template
-@params(bantime: duration, maxRetry: int) // fail2ban's sshd jail, reading the systemd journal
+@params(bantime: duration, maxRetry: int)
+@/* fail2ban's sshd jail, reading the systemd journal. */
 # Managed by fettle (roles/firewall.fettle).
 [sshd]
 enabled = true
@@ -553,16 +668,20 @@ The server, the nightly backup, and the app's database. `as "postgres"` runs the
 block as that account, as Ansible's `become_user` does. `owner.name` reads a field of the role
 resource, which also orders the database after the role it names.
 
+<!-- file: roles/postgres.fettle -->
 ```fettle
-// PostgreSQL: the server, the app's database and its owner, and a nightly backup.
+// PostgreSQL: the server, the app's database and its owner, and a nightly
+// backup.
 module roles
 
 import kinds.{pgDatabase, pgRole}
 
 data Database(name: string, owner: string)
 
-// Ubuntu's PostgreSQL, which listens on localhost only as installed, with every database in
-// `backups` dumped each night and dumps older than `keepDays` deleted.
+/* Ubuntu's PostgreSQL, which listens on localhost only as installed, with
+   every database in `backups` dumped each night and dumps older than
+   `keepDays` deleted.
+   */
 role postgresServer(keepDays: int, backups: List[Database])
   package "postgresql"
 
@@ -575,30 +694,35 @@ role postgresServer(keepDays: int, backups: List[Database])
     group = "postgres"
     mode = 0o700
 
-  // The script is a template, so the databases and the retention come from the program; using
-  // `dumps.path` orders the script after the directory.
+  /* The script is a template, so the databases and the retention come from
+     the program; using `dumps.path` orders the script after the directory.
+     */
   val script = file "/usr/local/bin/pg-backup"
     content = render(
       "pg-backup.sh.tmpl",
       dir = dumps.path,
       databases = backups.map(d -> d.name),
-      keepDays = keepDays
+      keepDays = keepDays,
     )
     mode = 0o755
 
-  // One file in /etc/cron.d, known by its name, so a changed schedule changes this job and never
-  // adds a second one.
+  /* One file in /etc/cron.d, known by its name, so a changed schedule changes
+     this job and never adds a second one.
+     */
   cron "pg-backup"
     schedule = "15 3 * * *"
     user = "postgres"
-    command = cmd(script.path)
+    command = cmd"${script.path}"
 
-// A database and the role that owns it, which logs in with `password`: the project's own kinds
-// `pgRole` and `pgDatabase` (kinds/postgres.fettle).
+/* A database and the role that owns it, which logs in with `password`: the
+   project's own kinds `pgRole` and `pgDatabase` (kinds/postgres.fettle).
+   */
 role database(db: Database, password: secret)
-  // `as` runs the resources in its block, probes included, as that account: psql connects as the
-  // `postgres` superuser through the local socket, with no password. The role is written first
-  // and the database names it as owner, so they run in that order.
+  /* `as` runs the resources in its block, probes included, as that account:
+     psql connects as the `postgres` superuser through the local socket, with
+     no password. The role is written first and the database names it as
+     owner, so they run in that order.
+     */
   as "postgres"
     val owner = pgRole db.owner
       password = password
@@ -607,20 +731,23 @@ role database(db: Database, password: secret)
       owner = owner.name
 ```
 
-The backup script's template shows `@for`, and a template comment, `@/* … */`, which explains the
-template to its reader and writes nothing into the script:
+The backup script's template shows `@for`, and a template comment that explains the template to
+its reader and writes nothing into the script:
 
+<!-- file: roles/pg-backup.sh.tmpl -->
 ```fettle-template
-@params(dir: path, databases: List[string], keepDays: int) // one dump a database, then old ones pruned
+@params(dir: path, databases: List[string], keepDays: int)
+@/* One dump a database, then the dumps older than `keepDays` deleted. */
 #!/bin/sh
-# Managed by fettle (roles/postgres.fettle). Runs as postgres from cron each night.
+# Managed by fettle (roles/postgres.fettle).
+# Runs as postgres from cron each night.
 set -eu
 stamp=$(date +%Y-%m-%d)
-@/*
-  A template comment: it writes nothing into the script. `@for` writes the line below once for
-  each database. `$stamp` is the shell's (a `$` not followed by `{` is plain text) and `${db}` the
-  template's. The custom format is the one pg_restore can restore a single table from.
-*/
+@/* A template comment: it writes nothing into the script. `@for` writes the
+    line below once for each database. `$stamp` is the shell's (a `$` not
+    followed by `{` is plain text) and `${db}` the template's. The custom
+    format is the one pg_restore can restore a single table from.
+    */
 @for db in databases
 pg_dump --format=custom --file="${dir}/${db}-$stamp.dump" ${db}
 @end
@@ -636,38 +763,51 @@ and a changed `hello.py` shows in the plan as a diff.
 
 The `env` file holds the database password, so its content is a secret: the plan shows `(secret)`
 in place of a diff. The service restarts once at the end of a run, whichever of its four files
-changed, and a new password in the vault reaches PostgreSQL in the same run that writes it into
-`env`.
+changed. A new password in the vault reaches PostgreSQL in the same run that writes it into
+`env`: the role declares the `database` role's `pgRole` again, which merges with it as identical
+declarations do, to give it the trigger `on env -> setPassword`.
 
+<!-- file: roles/app.fettle -->
 ```fettle
-/*
-  The app: a small Python web app (files/hello.py) run by gunicorn as a systemd service, under an
-  account of its own, listening on localhost only; nginx is its front door.
-*/
+/* The app: a small Python web app (files/hello.py) run by gunicorn as a
+   systemd service, under an account of its own, listening on localhost only;
+   nginx is its front door.
+   */
 module roles
 
-data App(name: string, port: int, database: Database, greeting: string = "Hello")
+import kinds.{pgRole}
+
+data App(
+  name: string,
+  port: int,
+  database: Database,
+  greeting: string = "Hello",
+)
 
 role appServer(app: App, workers: int, dbPassword: secret)
   package "python3-psycopg2"
   package "gunicorn"
 
-  // A system account with no login shell: the app can read its code and settings and write its
-  // logs, and nothing else.
+  /* A system account with no login shell: the app can read its code and
+     settings and write its logs, and nothing else.
+     */
   user app.name
     system = true
     home = "/srv/${app.name}"
     shell = "/usr/sbin/nologin"
 
-  // The code belongs to root and is only readable by the app, so a compromised app cannot rewrite
-  // itself.
+  /* The code belongs to root and is only readable by the app, so a
+     compromised app cannot rewrite itself.
+     */
   val home = directory "/srv/${app.name}"
     owner = "root"
     group = app.name
     mode = 0o750
 
-  // `local` reads the file from the project when the program is checked, so the code is part of
-  // the program: a changed hello.py shows in the plan as a diff.
+  /* `local` reads the file from the project when the program is checked, so
+     the code is part of the program: a changed hello.py shows in the plan as
+     a diff.
+     */
   val code = file "${home.path}/${app.name}.py"
     content = local("files/hello.py")
     mode = 0o644
@@ -676,13 +816,16 @@ role appServer(app: App, workers: int, dbPassword: secret)
     group = app.name
     mode = 0o750
 
-  // The database password reaches the machine only inside this file, readable by root and the
-  // app. Its content is a secret, so the plan shows `(secret)` and never a diff.
+  /* The database password reaches the machine only inside this file,
+     readable by root and the app. Its content is a secret, so the plan shows
+     `(secret)` and never a diff.
+     */
   val env = file "${etc.path}/env"
     content = secret.concat(
       "DATABASE_URL=postgresql://${app.database.owner}:",
       dbPassword,
-      "@127.0.0.1:5432/${app.database.name}\nHELLO_GREETING=${app.greeting}\n"
+      "@127.0.0.1:5432/${app.database.name}\n"
+        + "HELLO_GREETING=${app.greeting}\n",
     )
     group = app.name
     mode = 0o640
@@ -693,42 +836,60 @@ role appServer(app: App, workers: int, dbPassword: secret)
     mode = 0o750
 
   val conf = file "${etc.path}/gunicorn.conf.py"
-    content = render("gunicorn.conf.py.tmpl", app = app, workers = workers, logs = logs.path)
+    content = render(
+      "gunicorn.conf.py.tmpl",
+      app = app,
+      workers = workers,
+      logs = logs.path,
+    )
     mode = 0o644
 
-  // A changed unit file is followed by `systemctl daemon-reload` before the service is touched;
-  // fettle does that itself.
+  /* A changed unit file is followed by `systemctl daemon-reload` before the
+     service is touched; fettle does that itself.
+     */
   val unit = file "/etc/systemd/system/${app.name}.service"
     content = render(
       "app.service.tmpl",
       app = app,
       home = home.path,
       env = env.path,
-      conf = conf.path
+      conf = conf.path,
     )
 
-  // New code, settings or unit: one restart at the end of the run, however many of them changed.
+  /* New code, settings or unit: one restart at the end of the run, however
+     many of them changed.
+     */
   service app.name
     running = true
     enabled = true
     on code, env, conf, unit -> restart
 
-  // A new password in the vault reaches PostgreSQL in the same run that writes it into `env`.
+  /* A new password in the vault reaches PostgreSQL in the same run that
+     writes it into `env`. This is the `database` role's own `pgRole`, written
+     again here, as identical declarations merge into one resource, to give it
+     the trigger: `setPassword` is an action of the kind, and runs only when
+     `env` changes.
+     */
   as "postgres"
-    command "pg-password-${app.database.owner}"
-      run = cmd("psql", "-v", "ON_ERROR_STOP=1", "-v", "r=${app.database.owner}").stdin(
-        secret.concat("ALTER ROLE :\"r\" PASSWORD '", dbPassword, "';\n")
-      )
-      on env -> run
+    pgRole app.database.owner
+      password = dbPassword
+      on env -> setPassword
 
   file "/etc/logrotate.d/${app.name}"
-    content = render("app.logrotate.tmpl", logs = logs.path, user = app.name, service = app.name)
+    content = render(
+      "app.logrotate.tmpl",
+      logs = logs.path,
+      user = app.name,
+      service = app.name,
+    )
 ```
 
 Its three templates. A template takes a whole record (`app: App`) and reads its fields:
 
+<!-- file: roles/gunicorn.conf.py.tmpl -->
 ```fettle-template
-@params(app: App, workers: int, logs: path) // gunicorn's settings, read by the unit's ExecStart
+@params(app: App, workers: int, logs: path)
+@/* gunicorn's settings, read by the unit's ExecStart. */
 # Managed by fettle (roles/app.fettle).
 wsgi_app = "${app.name}:app"
 bind = "127.0.0.1:${app.port}"
@@ -738,8 +899,10 @@ errorlog = "${logs}/error.log"
 forwarded_allow_ips = "127.0.0.1"
 ```
 
+<!-- file: roles/app.service.tmpl -->
 ```fettle-template
-@params(app: App, home: path, env: path, conf: path) // the app's systemd unit, sandboxed
+@params(app: App, home: path, env: path, conf: path)
+@/* The app's systemd unit, sandboxed. */
 # Managed by fettle (roles/app.fettle).
 [Unit]
 Description=${app.name} (gunicorn)
@@ -755,10 +918,10 @@ ExecStart=/usr/bin/gunicorn --config ${conf}
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=2
-@/*
-  systemd's sandbox: the app cannot gain privileges, gets a /tmp of its own, sees /usr, /boot and
-  /etc read-only and /home not at all, and may write only to its log directory.
-*/
+@/* systemd's sandbox: the app cannot gain privileges, gets a /tmp of its own,
+    sees /usr, /boot and /etc read-only and /home not at all, and may write
+    only to its log directory.
+    */
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
@@ -769,8 +932,10 @@ ReadWritePaths=/var/log/${app.name}
 WantedBy=multi-user.target
 ```
 
+<!-- file: roles/app.logrotate.tmpl -->
 ```fettle-template
-@params(logs: path, user: string, service: string) // daily rotation; USR1 makes gunicorn reopen its logs
+@params(logs: path, user: string, service: string)
+@/* Daily rotation; USR1 makes gunicorn reopen its logs. */
 # Managed by fettle (roles/app.fettle).
 ${logs}/*.log {
     daily
@@ -781,9 +946,12 @@ ${logs}/*.log {
     notifempty
     create 0640 ${user} adm
     sharedscripts
-    @/* gunicorn reopens its log files on USR1; sent to the main process only, it reaches every worker. */
+    @/* gunicorn reopens its log files on USR1; sent to the main process
+        only, it reaches every worker.
+        */
     postrotate
-        systemctl kill --kill-whom=main --signal=USR1 ${service}.service >/dev/null 2>&1 || true
+        systemctl kill --kill-whom=main --signal=USR1 ${service}.service \
+            >/dev/null 2>&1 || true
     endscript
 }
 ```
@@ -793,6 +961,7 @@ ${logs}/*.log {
 The app itself, plain Python: a greeting with a visit counter kept in PostgreSQL, and `/health`,
 which asks the database for its version.
 
+<!-- file: files/hello.py -->
 ```python
 """hello: a small WSGI app that counts its visits in PostgreSQL.
 
@@ -824,8 +993,15 @@ with connect() as conn, conn.cursor() as cur:
 
 def respond(start_response, status, content_type, body):
     data = body.encode("utf-8")
-    start_response(status, [("Content-Type", content_type), ("Content-Length", str(len(data)))])
+    headers = [
+        ("Content-Type", content_type),
+        ("Content-Length", str(len(data))),
+    ]
+    start_response(status, headers)
     return [data]
+
+
+TEXT = "text/plain; charset=utf-8"
 
 
 def app(environ, start_response):
@@ -835,15 +1011,16 @@ def app(environ, start_response):
             cur.execute("INSERT INTO visits DEFAULT VALUES")
             cur.execute("SELECT count(*) FROM visits")
             (count,) = cur.fetchone()
-        text = f"{GREETING} from {socket.gethostname()}: {count} visits so far.\n"
-        return respond(start_response, "200 OK", "text/plain; charset=utf-8", text)
+        host = socket.gethostname()
+        text = f"{GREETING} from {host}: {count} visits so far.\n"
+        return respond(start_response, "200 OK", TEXT, text)
     if route == "/health":
         with connect() as conn, conn.cursor() as cur:
             cur.execute("SELECT version()")
             (version,) = cur.fetchone()
         body = json.dumps({"database": "ok", "version": version}) + "\n"
         return respond(start_response, "200 OK", "application/json", body)
-    return respond(start_response, "404 Not Found", "text/plain; charset=utf-8", "not found\n")
+    return respond(start_response, "404 Not Found", TEXT, "not found\n")
 ```
 
 ### roles/web.fettle
@@ -855,46 +1032,52 @@ run after everything else, so it is still there to answer the first challenge.
 
 Two language features show here. `acmeEmail` is optional (`string?`), and the `match` takes it
 apart: `none`, or `Some(email)` with `email` a plain `string`. And `cmd` takes a list as an
-argument and splices its elements in as separate words, each quoted for the shell, so the one
-command serves both cases.
+argument and splices its elements in as separate words, so the one command serves both cases.
 
 The HTTPS site also differs by release: nginx 1.25.1 moved HTTP/2 from a word of `listen` to a
 line of its own, and Ubuntu 24.04 ships 1.24. The release is a fact (`host.distro`), so the
 program picks the form the machine's nginx reads.
 
+<!-- file: roles/web.fettle -->
 ```fettle
-/*
-  The front door: nginx serving the app over HTTPS, with a Let's Encrypt certificate from certbot
-  that renews itself, and plain HTTP redirected to HTTPS.
-*/
+/* The front door: nginx serving the app over HTTPS, with a Let's Encrypt
+   certificate from certbot that renews itself, and plain HTTP redirected to
+   HTTPS.
+   */
 module roles
 
-// A public name proxied to the app on `upstreamPort`. `webroot` is the directory nginx serves
-// Let's Encrypt's challenge files from.
+/* A public name proxied to the app on `upstreamPort`. `webroot` is the
+   directory nginx serves Let's Encrypt's challenge files from.
+   */
 data Site(
   domain: string,
   upstreamPort: int,
   acmeEmail: string? = none,
-  webroot: path = "/var/www/html"
+  webroot: path = "/var/www/html",
 )
 
 role nginxSite(site: Site)
   package "nginx"
   package "certbot"
 
-  // The first certificate. Its site cannot be written before it exists (nginx refuses a
-  // certificate file that is not there), so certbot runs while nginx still serves its stock site,
-  // whose root is `webroot` for every name on port 80. `creates` makes it run once; renewals are
-  // certbot's own (below).
+  // Where certbot keeps the certificate of `site.domain`, and its chain.
   val certificate = "/etc/letsencrypt/live/${site.domain}/fullchain.pem"
 
-  // Let's Encrypt wants a contact address or an explicit "no address". `acmeEmail` is a
-  // `string?`; `Some(email)` matches it when it holds one, binding the string itself.
+  /* Let's Encrypt wants a contact address or an explicit "no address".
+     `acmeEmail` is a `string?`; `Some(email)` matches it when it holds one,
+     binding the string itself.
+     */
   val contact = match site.acmeEmail
     none -> ["--register-unsafely-without-email"]
     Some(email) -> ["--email", email]
 
-  // A list argument of `cmd` is spliced in as separate words, each quoted for the shell.
+  /* The first certificate. Its site cannot be written before it exists
+     (nginx refuses a certificate file that is not there), so certbot runs
+     while nginx still serves its stock site, whose root is `webroot` for
+     every name on port 80. `creates` makes it run once; renewals are
+     certbot's own (below). `contact`, a list, is spliced into the command as
+     separate words.
+     */
   val cert = command "certbot-${site.domain}"
     run = cmd(
       "certbot",
@@ -906,12 +1089,13 @@ role nginxSite(site: Site)
       site.domain,
       "--non-interactive",
       "--agree-tos",
-      contact
+      contact,
     )
     creates = certificate
 
-  // certbot.timer runs `certbot renew` twice a day; each certificate it renews runs this hook,
-  // and nginx picks the new one up.
+  /* certbot.timer runs `certbot renew` twice a day; each certificate it
+     renews runs this hook, and nginx picks the new one up.
+     */
   file "/etc/letsencrypt/renewal-hooks/deploy/reload-nginx"
     content = "#!/bin/sh\nsystemctl reload nginx\n"
     mode = 0o755
@@ -921,29 +1105,33 @@ role nginxSite(site: Site)
     running = true
     enabled = true
 
-  // nginx 1.25.1 moved HTTP/2 from a word of `listen` to a line of its own, `http2 on`, and warns
-  // about the old form. Which nginx a release ships is known from the release, a fact fettle
-  // gathered on connecting: these ship nginx 1.24 or older.
+  /* nginx 1.25.1 moved HTTP/2 from a word of `listen` to a line of its own,
+     `http2 on`, and warns about the old form. Which nginx a release ships is
+     known from the release, a fact fettle gathered on connecting: these ship
+     nginx 1.24 or older.
+     */
   val oldNginx = match host.distro
     Ubuntu(version) -> ["20.04", "22.04", "24.04"].contains(version)
     _ -> false
 
-  // The site, written once the certificate is there (`after cert`). It keeps serving `webroot`
-  // for the challenges of each renewal.
+  /* The site, written once the certificate is there (`after cert`). It keeps
+     serving `webroot` for the challenges of each renewal.
+     */
   val conf = file "/etc/nginx/sites-available/${site.domain}"
     content = render(
       "nginx-site.conf.tmpl",
       site = site,
       certificate = certificate,
-      http2Line = !oldNginx
+      http2Line = !oldNginx,
     )
     after cert
 
   val enabled = symlink "/etc/nginx/sites-enabled/${site.domain}"
     target = conf.path
 
-  // The stock site goes: removals run after everything else, so it serves the first challenge
-  // before it is taken away.
+  /* The stock site goes: removals run after everything else, so it serves the
+     first challenge before it is taken away.
+     */
   val stock = symlink "/etc/nginx/sites-enabled/default"
     present = false
 
@@ -956,8 +1144,10 @@ role nginxSite(site: Site)
 
 The site's template, with `@if` choosing the HTTP/2 form:
 
-```fettle-template
-@params(site: Site, certificate: string, http2Line: bool) // port 80 for challenges and redirects, 443 proxied to the app
+<!-- file: roles/nginx-site.conf.tmpl -->
+```fettle-template-nginx
+@params(site: Site, certificate: string, http2Line: bool)
+@/* Port 80 for challenges and redirects, 443 proxied to the app. */
 # Managed by fettle (roles/web.fettle).
 upstream app {
     server 127.0.0.1:${site.upstreamPort};
@@ -996,14 +1186,18 @@ server {
     ssl_session_cache shared:SSL:10m;
     ssl_session_timeout 1d;
 
-    @/* Browsers that have seen this header use HTTPS for the name for a year, never asking over HTTP. */
+    @/* Browsers that have seen this header use HTTPS for the name for a
+        year, never asking over HTTP.
+        */
     add_header Strict-Transport-Security "max-age=31536000" always;
     add_header X-Content-Type-Options nosniff always;
 
     access_log /var/log/nginx/${site.domain}.access.log;
     error_log /var/log/nginx/${site.domain}.error.log;
 
-    @/* gunicorn trusts these headers from 127.0.0.1 (`forwarded_allow_ips`), so the app sees the client's address and scheme. */
+    @/* gunicorn trusts these headers from 127.0.0.1 (`forwarded_allow_ips`),
+        so the app sees the client's address and scheme.
+        */
     location / {
         proxy_pass http://app;
         proxy_set_header Host $host;
@@ -1017,7 +1211,8 @@ server {
 ## Applying it to a real machine
 
 This is the real output of running the program against a freshly installed Ubuntu 24.04 VPS, with
-only its name and address replaced by the example's.
+only its name and address replaced by the example's. Lines longer than 80 columns are shown
+wrapped at column 80, as an 80-column terminal shows them.
 
 ### The first plan
 
@@ -1034,7 +1229,8 @@ web1 (ubuntu 24.04, amd64)
       -127.0.1.1	app.example.com	app
       +127.0.1.1 web1
   ~ hostname web1                                   app -> web1
-  ~ symlink /etc/localtime                          target /usr/share/zoneinfo/Etc/UTC -> /usr/share/zoneinfo/America/Montreal
+  ~ symlink /etc/localtime                          target /usr/share/zoneinfo/E
+tc/UTC -> /usr/share/zoneinfo/America/Montreal
   ~ file /etc/timezone
       @@ -1 +1 @@
       -Etc/UTC
@@ -1045,34 +1241,44 @@ web1 (ubuntu 24.04, amd64)
       @@ -3,0 +4 @@
       +/swapfile none swap sw 0 0
   ~ sysctl vm.swappiness                            vm.swappiness = 60 -> 10
-  ~ sysctl vm.vfs_cache_pressure                    vm.vfs_cache_pressure = 100 -> 50
+  ~ sysctl vm.vfs_cache_pressure                    vm.vfs_cache_pressure = 100 
+-> 50
   + file /etc/sysctl.d/90-fettle.conf               2 lines
   ~ file /etc/apt/apt.conf.d/20auto-upgrades
       @@ -2,0 +3 @@
       +APT::Periodic::AutocleanInterval "7";
   + file /etc/apt/apt.conf.d/52fettle-unattended    3 lines
-  + user deploy                                     groups sudo, adm, shell /bin/bash, 1 key
+  + user deploy                                     groups sudo, adm, shell /bin
+/bash, 1 key
   + file /etc/sudoers.d/90-deploy                   1 line
   + file /etc/ssh/sshd_config.d/00-hardening.conf   10 lines
-  > service ssh                                     reload (file /etc/ssh/sshd_config.d/00-hardening.conf)
+  > service ssh                                     reload (file /etc/ssh/sshd_c
+onfig.d/00-hardening.conf)
   ~ ufwAllow OpenSSH                                allow OpenSSH
   ~ ufwAllow 80/tcp                                 allow 80/tcp
   ~ ufwAllow 443/tcp                                allow 443/tcp
   ~ ufwStatus active                                inactive -> active
   + package fail2ban                                install 1.0.2-3ubuntu0.1
   + file /etc/fail2ban/jail.d/sshd.local            9 lines
-  ~ service fail2ban                                start, enable (not installed yet)
-  > service fail2ban                                reload (file /etc/fail2ban/jail.d/sshd.local)
+  ~ service fail2ban                                start, enable (not installed
+ yet)
+  > service fail2ban                                reload (file /etc/fail2ban/j
+ail.d/sshd.local)
   + package postgresql                              install 16+257build1.1
-  ~ service postgresql                              start, enable (not installed yet)
-  + directory /var/backups/postgresql               mode 0700, owner postgres:postgres
+  ~ service postgresql                              start, enable (not installed
+ yet)
+  + directory /var/backups/postgresql               mode 0700, owner postgres:po
+stgres
   + file /usr/local/bin/pg-backup                   6 lines
-  + cron pg-backup                                  15 3 * * * as postgres (no user `postgres` yet)
+  + cron pg-backup                                  15 3 * * * as postgres (no u
+ser `postgres` yet)
   ~ pgRole hello                                    create role hello
-  ~ pgDatabase hello                                create database hello owned by hello
+  ~ pgDatabase hello                                create database hello owned 
+by hello
   + package python3-psycopg2                        install 2.9.9-1build1
   + package gunicorn                                install 20.1.0-6ubuntu0.1
-  + user hello                                      shell /usr/sbin/nologin, home /srv/hello, system
+  + user hello                                      shell /usr/sbin/nologin, hom
+e /srv/hello, system
   + directory /srv/hello                            mode 0750, owner root:hello
   + file /srv/hello/hello.py                        50 lines
   + directory /etc/hello                            mode 0750, group hello
@@ -1080,19 +1286,27 @@ web1 (ubuntu 24.04, amd64)
   + directory /var/log/hello                        mode 0750, owner hello:adm
   + file /etc/hello/gunicorn.conf.py                7 lines
   + file /etc/systemd/system/hello.service          23 lines
-  ~ service hello                                   start, enable (not installed yet)
-  > service hello                                   restart (file /srv/hello/hello.py, file /etc/hello/env, file /etc/hello/gunicorn.conf.py, file /etc/systemd/system/hello.service)
+  ~ service hello                                   start, enable (not installed
+ yet)
+  > service hello                                   restart (file /srv/hello/hel
+lo.py, file /etc/hello/env, file /etc/hello/gunicorn.conf.py, file /etc/systemd/
+system/hello.service)
   > command pg-password-hello                       run (file /etc/hello/env)
   + file /etc/logrotate.d/hello                     14 lines
   + package nginx                                   install 1.24.0-2ubuntu7.15
   + package certbot                                 install 2.9.0-1
-  > command certbot-app.example.com                 /etc/letsencrypt/live/app.example.com/fullchain.pem does not exist
+  > command certbot-app.example.com                 /etc/letsencrypt/live/app.ex
+ample.com/fullchain.pem does not exist
   + file /etc/letsencrypt/renewal-hooks/deploy/reload-nginx  2 lines
-  ~ service certbot.timer                           start, enable (not installed yet)
+  ~ service certbot.timer                           start, enable (not installed
+ yet)
   + file /etc/nginx/sites-available/app.example.com  46 lines
-  + symlink /etc/nginx/sites-enabled/app.example.com  -> /etc/nginx/sites-available/app.example.com
-  ~ service nginx                                   start, enable (not installed yet)
-  > service nginx                                   reload (file /etc/nginx/sites-available/app.example.com, symlink /etc/nginx/sites-enabled/app.example.com)
+  + symlink /etc/nginx/sites-enabled/app.example.com  -> /etc/nginx/sites-availa
+ble/app.example.com
+  ~ service nginx                                   start, enable (not installed
+ yet)
+  > service nginx                                   reload (file /etc/nginx/site
+s-available/app.example.com, symlink /etc/nginx/sites-enabled/app.example.com)
 
 Plan: 1 host; 29 to create, 19 to change, 0 to remove, 7 actions.
 ```
@@ -1195,9 +1409,12 @@ $ curl -s https://app.example.com/
 Hello from web1: 4 visits so far.
 
 $ curl -s https://app.example.com/health
-{"database": "ok", "version": "PostgreSQL 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit"}
+{"database": "ok", "version": "PostgreSQL 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1) 
+on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0,
+ 64-bit"}
 
-$ echo | openssl s_client -connect app.example.com:443 2>/dev/null | openssl x509 -noout -issuer
+$ echo | openssl s_client -connect app.example.com:443 2>/dev/null \
+    | openssl x509 -noout -issuer
 issuer=C=US, O=Let's Encrypt, CN=YE1
 ```
 
@@ -1205,7 +1422,9 @@ issuer=C=US, O=Let's Encrypt, CN=YE1
 firewall and the services:
 
 ```sh
-$ fettle run web1 --become -- sh -c 'ufw status verbose; for s in nginx postgresql hello fail2ban certbot.timer; do echo "$s $(systemctl is-active $s)"; done'
+$ fettle run web1 --become -- \
+    sh -c 'ufw status verbose; for s in nginx postgresql hello fail2ban \
+    certbot.timer; do echo "$s $(systemctl is-active $s)"; done'
 web1  exited with status 0
   | Status: active
   | Logging: on (low)
