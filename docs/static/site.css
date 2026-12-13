@@ -1,0 +1,40 @@
+/* Site-supplied overrides, loaded after the theme's own stylesheet.
+   Kept to what the wordmark needs, so the theme stays the theme. */
+
+/* The topbar prints the site title as text beside the brand image. Ours IS the
+   site title, set in Iceberg, so the text beside it would say "fettle" twice.
+   The text is clipped rather than removed: the anchor is the site's home link
+   and a screen reader still needs a name for it. */
+.juicerdocs-brand-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Matched to the text name it replaces, the 1.5rem bold "fettle": a 1.5rem box
+   gives the wordmark the same ink height and, at 2162:882, about the same
+   width, so the search field beside it stays where it was. */
+.juicerdocs-brand-logo {
+  height: 1.5rem;
+  width: auto;
+  max-width: none;
+}
+
+/* The home page is a splash page, whose theme rule caps the hero logo at 28rem
+   square; the wordmark is sized by width instead, to sit as the heading above
+   the headline and still fit a phone's width. */
+.juicerdocs-page-splash .juicerdocs-hero-logo {
+  width: min(24rem, 85vw);
+  max-width: none;
+  height: auto;
+}
+
+/* The wordmark is drawn near-black; an <img> cannot
+   follow the theme toggle itself, so it is inverted under the dark theme. */
+[data-theme="dark"] .juicerdocs-brand-logo,
+[data-theme="dark"] .juicerdocs-hero-logo {
+  filter: invert(1);
+}

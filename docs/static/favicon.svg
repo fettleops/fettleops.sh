@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="fettle">
+  <title>fettle</title>
+  <!--
+    The favicon is the wordmark's own "f", set in Iceberg (Cyreal, SIL OFL 1.1)
+    and reversed out of a solid tile in juicerdocs' accent colour, so it reads
+    on light and dark browser chrome alike. The glyph (309 by 778 font units)
+    is scaled to 350 units tall and centred on the tile.
+  -->
+  <rect width="512" height="512" rx="96" fill="#6f1f9e"/>
+  <path fill="#ffffff" transform="translate(186.5 81) scale(.45)" d="M309 87H99V321L161 259H270L184 346H99V778H0V87L87 0H221Z"/>
+</svg>
