@@ -10,7 +10,7 @@ fettle has no release yet and no Homebrew formula: build it from source. It is w
 [Avin](https://avinlang.dev/), so building needs the Avin compiler, and it links libssh2 and
 libsodium statically, so building needs those too (running the binary needs neither):
 
-```
+```sh
 brew install avin-lang/tap/avin
 brew install libssh2 libsodium
 git clone https://github.com/fettleops/fettle
@@ -52,7 +52,7 @@ The address and the user are yours to change; the login uses your SSH agent or y
 
 ## Check
 
-```
+```sh
 fettle check
 ```
 
@@ -81,7 +81,7 @@ help: a mode is written as an octal literal: `mode = 0o600`
 Host keys are checked strictly against `~/.ssh/known_hosts`. If you have not logged in to the host
 before, record its key first:
 
-```
+```sh
 fettle trust web1
 ```
 
@@ -89,7 +89,7 @@ It shows the key's fingerprint and records it once you confirm.
 
 ## Plan
 
-```
+```sh
 fettle plan web
 ```
 
@@ -108,7 +108,7 @@ is changed by a plan.
 
 ## Apply
 
-```
+```sh
 fettle apply web
 ```
 

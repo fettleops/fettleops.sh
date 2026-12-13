@@ -97,7 +97,7 @@ are not in their canonical form and exits 1 when there is any.
 `graph` evaluates the program for one host against a fact fixture and prints the resource graph:
 each resource in the order it would run, the edges that order it, and the triggers.
 
-```
+```sh
 fettle graph --facts debian12.json --host web1 .
 ```
 

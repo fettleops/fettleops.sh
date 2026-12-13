@@ -54,7 +54,7 @@ configuration changes, nginx is reloaded.
 
 ## Three commands
 
-```
+```sh
 fettle check
 fettle plan web
 fettle apply web
