@@ -32,9 +32,10 @@
   height: auto;
 }
 
-/* The wordmark is drawn near-black; an <img> cannot
-   follow the theme toggle itself, so it is inverted under the dark theme. */
+/* The wordmark carries the headline highlight's gradient, whose colours differ
+   per theme. An <img> cannot follow the theme toggle itself, so the dark
+   theme's copy is swapped in here. */
 [data-theme="dark"] .juicerdocs-brand-logo,
 [data-theme="dark"] .juicerdocs-hero-logo {
-  filter: invert(1);
+  content: url("fettle-wordmark-dark.svg");
 }

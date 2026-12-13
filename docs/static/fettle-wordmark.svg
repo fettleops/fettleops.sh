@@ -6,14 +6,22 @@
     The glyphs are the face's own contours at its own advance widths (the face
     has no kerning for these pairs); the cut corners are Iceberg's.
 
-    It is referenced through <img>, which cannot see `currentColor` or the
-    page's theme, so the fill is near-black and site.css inverts it under
-    [data-theme="dark"], following the site's own theme toggle rather than the
-    OS preference. #0b0b0a inverts to exactly juicerdocs' dark text colour
-    (#f4f4f5); on the light theme it sits beside the #18181b text.
+    The fill is the home headline's highlight gradient (juicerdocs' 135deg
+    linear gradient from the brand colour to the accent) in the light theme's
+    colours from site.toml: teal brand into emerald accent. The gradient line
+    is CSS's 135deg line across this viewBox: through its centre, with the end
+    stops on the lines through the top-left and bottom-right corners.
+
+    It is referenced through <img>, which cannot see the page's theme, so the
+    dark theme's colours are in fettle-wordmark-dark.svg and site.css swaps
+    that file in under [data-theme="dark"].
 
     The viewBox carries 40 units of padding on every side so the outermost
     strokes do not sit on the edge and read as cut.
   -->
-  <path fill="#0b0b0a" d="M309 111H99V345L161 283H270L184 370H99V802H0V111L87 24H221ZM663 802H392L306 715V370L392 283H577L663 370V543L577 629H417L505 543H565V370H405V715H663ZM1056 283 969 370H907V715H1030V802H895L808 715V370H685L772 283H808V210L907 111V283ZM1383 283 1296 370H1234V715H1357V802H1222L1135 715V370H1012L1099 283H1135V210L1234 111V283ZM1641 802H1543L1457 715V98L1556 0V715H1641ZM2082 802H1811L1725 715V370L1811 283H1996L2082 370V543L1996 629H1836L1924 543H1984V370H1824V715H2082Z"/>
+  <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="280" y1="-360" x2="1802" y2="1162">
+    <stop offset="0" stop-color="#0a7562"/>
+    <stop offset="1" stop-color="#059669"/>
+  </linearGradient>
+  <path fill="url(#g)" d="M309 111H99V345L161 283H270L184 370H99V802H0V111L87 24H221ZM663 802H392L306 715V370L392 283H577L663 370V543L577 629H417L505 543H565V370H405V715H663ZM1056 283 969 370H907V715H1030V802H895L808 715V370H685L772 283H808V210L907 111V283ZM1383 283 1296 370H1234V715H1357V802H1222L1135 715V370H1012L1099 283H1135V210L1234 111V283ZM1641 802H1543L1457 715V98L1556 0V715H1641ZM2082 802H1811L1725 715V370L1811 283H1996L2082 370V543L1996 629H1836L1924 543H1984V370H1824V715H2082Z"/>
 </svg>
