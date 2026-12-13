@@ -15,18 +15,18 @@
     "expression": {
       "begin": "\\{\\{-?",
       "end": "-?\\}\\}",
-      "beginCaptures": { "0": { "name": "punctuation.section.embedded.begin.jinja" } },
-      "endCaptures": { "0": { "name": "punctuation.section.embedded.end.jinja" } },
+      "beginCaptures": { "0": { "name": "keyword.control.delimiter.begin.jinja" } },
+      "endCaptures": { "0": { "name": "keyword.control.delimiter.end.jinja" } },
       "patterns": [ { "include": "#inside" } ]
     },
     "statement": {
       "begin": "(\\{%[-+]?)\\s*([A-Za-z_][A-Za-z0-9_]*)?",
       "end": "[-+]?%\\}",
       "beginCaptures": {
-        "1": { "name": "punctuation.section.embedded.begin.jinja" },
+        "1": { "name": "keyword.control.delimiter.begin.jinja" },
         "2": { "name": "keyword.control.jinja" }
       },
-      "endCaptures": { "0": { "name": "punctuation.section.embedded.end.jinja" } },
+      "endCaptures": { "0": { "name": "keyword.control.delimiter.end.jinja" } },
       "patterns": [ { "include": "#inside" } ]
     },
     "inside": {
