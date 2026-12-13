@@ -5,7 +5,7 @@ weight: 50
 ---
 
 The functions Ansible users reach for in Jinja filters are methods of their value, called with
-`()`; `pathJoin` is the one free function among them. Each is total, and `fettle check` refuses a
+`()`; `pathJoin` and `version` are the free functions among them. Each is total, and `fettle check` refuses a
 wrong argument (E0267) or a function the type does not have, naming fettle's name for a Jinja
 filter's (`"A".lower()`: fettle calls it `toLower`).
 
@@ -68,12 +68,39 @@ and the directory is `/srv/billing`.
 | `x.orElse(d)` | An optional value's default where it is `none` (Jinja's `default`) |
 | `m.get(k)`, `m.contains(k)`, `m.keys()`, `m.values()` | A map's lookup (`none` when missing), key test, keys and values |
 | `m.merge(other)` | Jinja's `combine`, one level: `other`'s values win |
-| `xs.sort()`, `xs.sortBy(x -> key)` | Stable order of strings, ints, paths, modes, durations or sizes |
+| `xs.sort()`, `xs.sortBy(x -> key)` | Stable order of strings, ints, paths, modes, durations, sizes or versions |
 | `xs.groupBy(x -> key)` | A map from each key to its elements, keys in first-seen order |
 | `xs.unique()`, `xs.flatten()`, `xs.mkString(sep)` | First occurrences; one level of nesting removed; Jinja's `join` |
 | `xs.map(f)`, `xs.filter(f)`, `xs.contains(x)`, `xs.length()` | As in Jinja and Python |
 | `pathJoin(a, b, …)` | A path joined and normalised, as Go's `path.Join` does: `pathJoin("/srv", "/etc")` is `/srv/etc` |
+| `version(s)` | A Debian package version, ordered as dpkg orders versions; see below |
 | `p.basename()`, `p.dirname()` | As the shell's `basename` and `dirname`: `/etc/nginx/` is `nginx` in `/etc` |
+
+## Versions
+
+`version(s)` reads a Debian package version, `[epoch:]upstream[-revision]`, and gives a value of
+the type `version`, which `<`, `<=`, `>`, `>=`, `==` and `!=` compare exactly as
+`dpkg --compare-versions` does (Debian Policy §5.6.12):
+
+- Runs of digits compare as numbers: `version("9.0") < version("10.0")`, and `1.0` equals `1.00`.
+- Letters sort before other characters, and `~` before everything, the end of the version
+  included, so a pre-release comes first: `version("1.0~rc1") < version("1.0")`.
+- The epoch outweighs the rest, an absent one being 0: `version("1:0.9") > version("2.0")`.
+- The revision compares last, an absent one being `0`:
+  `version("1.24.0-2ubuntu7") < version("1.24.0-2ubuntu10")`, and `1.0` equals `1.0-0`.
+
+```fettle
+role web()
+  // Releases before 24.10 ship nginx 1.24 or older.
+  val oldNginx = match host.distro
+    Ubuntu(release) -> version(release) < version("24.10")
+    _ -> false
+```
+
+A version compares only with another version; comparing one with a string is a check error.
+`${v}` and `v.toString()` write the text it was made from. Text that is not a version, such as
+`""`, `"a1.0"` or `"1.0-"`, is E0292: at `fettle check` for a literal, and when it is evaluated
+for a computed string, which stops that host's plan as `fail` does.
 
 ## Encoders
 

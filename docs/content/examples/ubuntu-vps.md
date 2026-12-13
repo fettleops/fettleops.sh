@@ -1048,7 +1048,9 @@ both cases.
 
 The HTTPS site also differs by release: nginx 1.25.1 moved HTTP/2 from a word of `listen` to a
 line of its own, and Ubuntu 24.04 ships 1.24. The release is a fact (`host.distro`), so the
-program picks the form the machine's nginx reads.
+program picks the form the machine's nginx reads. `version(…)` compares two releases as dpkg
+compares package versions, so a release published after this was written is placed by its number
+and not missing from a list.
 
 <!-- file: roles/web.fettle -->
 ```fettle
@@ -1111,11 +1113,12 @@ role nginxSite(site: Site)
 
   /* nginx 1.25.1 moved HTTP/2 from a word of `listen` to a line of its own,
      `http2 on`, and warns about the old form. Which nginx a release ships is
-     known from the release, a fact fettle gathered on connecting: these ship
-     nginx 1.24 or older.
+     known from the release, a fact fettle gathered on connecting: releases
+     before 24.10 ship nginx 1.24 or older. `version` compares releases as
+     dpkg compares versions, so 24.04 comes before 24.10.
      */
   val oldNginx = match host.distro
-    Ubuntu(version) -> ["20.04", "22.04", "24.04"].contains(version)
+    Ubuntu(release) -> version(release) < version("24.10")
     _ -> false
 
   /* The site, written once the certificate is there (`after cert`). It keeps
