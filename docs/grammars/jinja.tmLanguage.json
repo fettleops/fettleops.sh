@@ -1,0 +1,52 @@
+{
+  "name": "Jinja",
+  "scopeName": "text.jinja",
+  "patterns": [
+    { "include": "#comment" },
+    { "include": "#expression" },
+    { "include": "#statement" }
+  ],
+  "repository": {
+    "comment": {
+      "name": "comment.block.jinja",
+      "begin": "\\{#-?",
+      "end": "-?#\\}"
+    },
+    "expression": {
+      "begin": "\\{\\{-?",
+      "end": "-?\\}\\}",
+      "beginCaptures": { "0": { "name": "punctuation.section.embedded.begin.jinja" } },
+      "endCaptures": { "0": { "name": "punctuation.section.embedded.end.jinja" } },
+      "patterns": [ { "include": "#inside" } ]
+    },
+    "statement": {
+      "begin": "(\\{%[-+]?)\\s*([A-Za-z_][A-Za-z0-9_]*)?",
+      "end": "[-+]?%\\}",
+      "beginCaptures": {
+        "1": { "name": "punctuation.section.embedded.begin.jinja" },
+        "2": { "name": "keyword.control.jinja" }
+      },
+      "endCaptures": { "0": { "name": "punctuation.section.embedded.end.jinja" } },
+      "patterns": [ { "include": "#inside" } ]
+    },
+    "inside": {
+      "patterns": [
+        { "name": "string.quoted.double.jinja", "begin": "\"", "end": "\"", "patterns": [ { "name": "constant.character.escape.jinja", "match": "\\\\." } ] },
+        { "name": "string.quoted.single.jinja", "begin": "'", "end": "'", "patterns": [ { "name": "constant.character.escape.jinja", "match": "\\\\." } ] },
+        { "name": "constant.numeric.jinja", "match": "\\b[0-9]+(\\.[0-9]+)?\\b" },
+        { "name": "keyword.operator.word.jinja", "match": "\\b(and|or|not|in|is|if|else)\\b" },
+        { "name": "constant.language.jinja", "match": "\\b(true|false|none|True|False|None)\\b" },
+        {
+          "match": "(\\|)\\s*([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "keyword.operator.filter.jinja" },
+            "2": { "name": "entity.name.function.filter.jinja" }
+          }
+        },
+        { "name": "keyword.operator.jinja", "match": "==|!=|<=|>=|<|>|\\+|-|\\*|/|%|~|=" },
+        { "name": "punctuation.jinja", "match": "[()\\[\\]{},.:]" },
+        { "name": "variable.other.jinja", "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b" }
+      ]
+    }
+  }
+}

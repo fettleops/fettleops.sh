@@ -59,7 +59,7 @@ web1 ansible_host=10.0.0.11 ansible_user=deploy
 
 `templates/site.conf.j2`:
 
-```
+```jinja
 server {
   listen {{ http_port }};
   server_name {{ domain }};
