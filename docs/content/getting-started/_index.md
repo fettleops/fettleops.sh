@@ -15,11 +15,12 @@ brew install avin-lang/tap/avin
 brew install libssh2 libsodium
 git clone https://github.com/fettleops/fettle
 cd fettle
-avin build .
+avin build . -o fettle
 ./fettle --version
 ```
 
-`avin build .` leaves the binary `fettle` in the clone; put it on your `PATH`.
+`avin build . -o fettle` writes the binary `fettle` into the clone (without `-o` it goes to
+`.avin/bin/fettle`); put it on your `PATH`.
 
 ## A first program
 
