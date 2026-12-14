@@ -1244,6 +1244,7 @@ tc/UTC -> /usr/share/zoneinfo/America/Montreal
       +America/Montreal
   + package unzip                                   install 6.0-28ubuntu4.1
   > command swapfile                                /swapfile does not exist
+  > command swapon                                  run (command swapfile)
   ~ lineInFile /etc/fstab "/swapfile none swap sw 0 0"  1 line added
       @@ -3,0 +4 @@
       +/swapfile none swap sw 0 0
@@ -1266,7 +1267,11 @@ onfig.d/00-hardening.conf)
   ~ ufwAllow 443/tcp                                allow 443/tcp
   ~ ufwStatus active                                inactive -> active
   + package fail2ban                                install 1.0.2-3ubuntu0.1
-  + file /etc/fail2ban/jail.d/sshd.local            9 lines
+  + file /etc/fail2ban/jail.d/sshd.local            9 lines (its directory /etc/
+fail2ban/jail.d is to be made by `hostname web1` or `package unzip` or `command 
+swapfile` or `sysctl vm.swappiness` or `sysctl vm.vfs_cache_pressure` or `ufwAll
+ow OpenSSH` or `ufwAllow 80/tcp` or `ufwAllow 443/tcp` or `ufwStatus active` or 
+`package fail2ban`)
   ~ service fail2ban                                start, enable (not installed
  yet)
   > service fail2ban                                reload (file /etc/fail2ban/j
@@ -1276,57 +1281,80 @@ ail.d/sshd.local)
  yet)
   + directory /var/backups/postgresql               mode 0700, owner postgres:po
 stgres
-  + file /usr/local/bin/pg-backup                   6 lines
+  + file /usr/local/bin/pg-backup                   7 lines
   + cron pg-backup                                  15 3 * * * as postgres (no u
 ser `postgres` yet)
-  ~ pgRole hello                                    create role hello
-  ~ pgDatabase hello                                create database hello owned 
-by hello
   + package python3-psycopg2                        install 2.9.9-1build1
   + package gunicorn                                install 20.1.0-6ubuntu0.1
   + user hello                                      shell /usr/sbin/nologin, hom
 e /srv/hello, system
   + directory /srv/hello                            mode 0750, owner root:hello
-  + file /srv/hello/hello.py                        50 lines
+  + file /srv/hello/hello.py                        58 lines
   + directory /etc/hello                            mode 0750, group hello
   + file /etc/hello/env                             (secret)
+  ~ pgRole hello                                    create role hello
+  > pgRole hello                                    setPassword (file /etc/hello
+/env)
+  ~ pgDatabase hello                                create database hello owned 
+by hello
   + directory /var/log/hello                        mode 0750, owner hello:adm
-  + file /etc/hello/gunicorn.conf.py                7 lines
+  + file /etc/hello/gunicorn.conf.py                10 lines
   + file /etc/systemd/system/hello.service          23 lines
   ~ service hello                                   start, enable (not installed
  yet)
   > service hello                                   restart (file /srv/hello/hel
 lo.py, file /etc/hello/env, file /etc/hello/gunicorn.conf.py, file /etc/systemd/
 system/hello.service)
-  > command pg-password-hello                       run (file /etc/hello/env)
-  + file /etc/logrotate.d/hello                     14 lines
+  + file /etc/logrotate.d/hello                     15 lines
   + package nginx                                   install 1.24.0-2ubuntu7.15
   + package certbot                                 install 2.9.0-1
   > command certbot-app.example.com                 /etc/letsencrypt/live/app.ex
 ample.com/fullchain.pem does not exist
-  + file /etc/letsencrypt/renewal-hooks/deploy/reload-nginx  2 lines
+  + file /etc/letsencrypt/renewal-hooks/deploy/reload-nginx  2 lines (its direct
+ory /etc/letsencrypt/renewal-hooks/deploy is to be made by `hostname web1` or `p
+ackage unzip` or `command swapfile` or `sysctl vm.swappiness` or `sysctl vm.vfs_
+cache_pressure` or `ufwAllow OpenSSH` or `ufwAllow 80/tcp` or `ufwAllow 443/tcp`
+ or `ufwStatus active` or `package fail2ban` or `package postgresql` or `package
+ python3-psycopg2` or `package gunicorn` or `pgRole hello` or `pgDatabase hello`
+ or `package nginx` or `package certbot` or `command certbot-app.example.com`)
   ~ service certbot.timer                           start, enable (not installed
  yet)
-  + file /etc/nginx/sites-available/app.example.com  46 lines
+  + file /etc/nginx/sites-available/app.example.com  46 lines (its directory /et
+c/nginx/sites-available is to be made by `hostname web1` or `package unzip` or `
+command swapfile` or `sysctl vm.swappiness` or `sysctl vm.vfs_cache_pressure` or
+ `ufwAllow OpenSSH` or `ufwAllow 80/tcp` or `ufwAllow 443/tcp` or `ufwStatus act
+ive` or `package fail2ban` or `package postgresql` or `package python3-psycopg2`
+ or `package gunicorn` or `pgRole hello` or `pgDatabase hello` or `package nginx
+` or `package certbot` or `command certbot-app.example.com`)
   + symlink /etc/nginx/sites-enabled/app.example.com  -> /etc/nginx/sites-availa
-ble/app.example.com
+ble/app.example.com (its directory /etc/nginx/sites-enabled is to be made by `ho
+stname web1` or `package unzip` or `command swapfile` or `sysctl vm.swappiness` 
+or `sysctl vm.vfs_cache_pressure` or `ufwAllow OpenSSH` or `ufwAllow 80/tcp` or 
+`ufwAllow 443/tcp` or `ufwStatus active` or `package fail2ban` or `package postg
+resql` or `package python3-psycopg2` or `package gunicorn` or `pgRole hello` or 
+`pgDatabase hello` or `package nginx` or `package certbot` or `command certbot-a
+pp.example.com`)
   ~ service nginx                                   start, enable (not installed
  yet)
   > service nginx                                   reload (file /etc/nginx/site
 s-available/app.example.com, symlink /etc/nginx/sites-enabled/app.example.com)
 
-Plan: 1 host; 29 to create, 19 to change, 0 to remove, 7 actions.
+Plan: 1 host; 29 to create, 19 to change, 0 to remove, 8 actions.
 ```
 
 The project's own kinds plan like the built-in ones: `sysctl` shows the value it found and the one
 it will set, `ufwStatus` that the firewall is off. The env file's content is `(secret)`, never a
-diff. The stock nginx site is not in the plan because nginx is not installed yet: fettle probes
-again as it goes, so the link nginx's package makes is removed in the same run (below).
+diff, and its change fires `pgRole`'s own action `setPassword`. A file whose directory is not on
+the machine yet, such as `/etc/nginx/sites-available`, is planned with the resources before it
+that may make that directory: packages, commands and the project's own kinds, whose commands
+fettle cannot see into. Just before making the file, apply checks the directory is there. The
+stock nginx site is not in the plan because nginx is not installed yet: fettle probes again as it
+goes, so the link nginx's package makes is removed in the same run (below).
 
 ### Applying it
 
 `fettle apply` prints the same plan, asks before going on (`--yes` answers), and reports each
-resource as it is done. 52 changes in 66 seconds, most of it apt:
+resource as it is done. 53 changes in 66 seconds, most of it apt:
 
 ```
 web1  changed file /etc/cloud/cloud.cfg.d/99-fettle-hostname.cfg
@@ -1336,6 +1364,7 @@ web1  changed symlink /etc/localtime
 web1  changed file /etc/timezone
 web1  changed package unzip
 web1  changed command swapfile
+web1  changed command swapon: run
 web1  changed lineInFile /etc/fstab "/swapfile none swap sw 0 0"
 web1  changed sysctl vm.swappiness
 web1  changed sysctl vm.vfs_cache_pressure
@@ -1357,8 +1386,6 @@ web1  changed package postgresql
 web1  changed directory /var/backups/postgresql
 web1  changed file /usr/local/bin/pg-backup
 web1  changed cron pg-backup
-web1  changed pgRole hello
-web1  changed pgDatabase hello
 web1  changed package python3-psycopg2
 web1  changed package gunicorn
 web1  changed user hello
@@ -1366,12 +1393,14 @@ web1  changed directory /srv/hello
 web1  changed file /srv/hello/hello.py
 web1  changed directory /etc/hello
 web1  changed file /etc/hello/env
+web1  changed pgRole hello
+web1  changed pgRole hello: setPassword
+web1  changed pgDatabase hello
 web1  changed directory /var/log/hello
 web1  changed file /etc/hello/gunicorn.conf.py
 web1  changed file /etc/systemd/system/hello.service
 web1  changed service hello
 web1  changed service hello: restart
-web1  changed command pg-password-hello: run
 web1  changed file /etc/logrotate.d/hello
 web1  changed package nginx
 web1  changed package certbot
@@ -1381,8 +1410,8 @@ web1  changed file /etc/nginx/sites-available/app.example.com
 web1  changed symlink /etc/nginx/sites-enabled/app.example.com
 web1  changed symlink /etc/nginx/sites-enabled/default
 web1  changed service nginx: reload
-web1  [55/55]  changed 52
-web1: done in 66 s. 52 changed, 0 failed, 0 unreachable.
+web1  [56/56]  changed 53
+web1: done in 66 s. 53 changed, 0 failed, 0 unreachable.
 ```
 
 ### The second plan
