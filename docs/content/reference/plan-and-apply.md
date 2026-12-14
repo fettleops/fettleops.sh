@@ -236,6 +236,10 @@ refuses them (exit status 2).
 | `cron` | name | `schedule`, `command` (both needed unless `present = false`), `user` (`root`), `environment` (`{string: string}`), `present` | a file in `/etc/cron.d` (Vixie cron, cronie), or the user's crontab (BusyBox crond) |
 | `gitCheckout` | path | `repo`, `revision` (a full commit SHA-1; both required), `owner`, `group`, `depth`, `present` | `git` |
 | `waitFor` | `port <n>`, an `http://` or `https://` URL, or an absolute path | `address` (a port's host, `127.0.0.1`), `status` (a URL's, any 2xx), `contains`; `timeout` is `5m`, `delay` `1s` | `bash`, `/proc/net/tcp` or `nc` for a port; `curl` or `wget` for a URL |
+| `sysctl` | key (`net.ipv4.ip_forward`) | `value` (needed unless `present = false`), `present` | `/proc/sys` and a drop-in in `/etc/sysctl.d` |
+| `hostname` | the host name | none | `hostnamectl` (systemd), else `/etc/hostname` and `hostname` |
+| `timezone` | the zone (`UTC`, `Europe/Paris`) | none | `timedatectl` (systemd), else the link `/etc/localtime`; zone data from `tzdata` |
+| `mount` | the mount point | `src`, `fstype` (both needed unless `present = false`), `options` (`defaults`), `dump` (`0`), `passno` (`0`), `mounted` (`true`), `present` | `/etc/fstab`, `mount`, `umount` |
 
 Every kind also takes `timeout` (`10m`), `retries` (`0`) and `delay` (`5s`); see
 [waitFor, retries and delay](#waitfor-retries-and-delay).
@@ -592,3 +596,91 @@ Its markers are `# BEGIN fettle sftp` and `# END fettle sftp`: `comment` (`"#"`)
 first block of the markers takes `block`'s lines and any later one is removed; with none, the block
 goes after the last line matching `insertAfter`, before the last line matching `insertBefore`, at
 the start with `atStart = true`, or at the end. A block already there is never moved.
+
+### sysctl
+
+A `sysctl` is a kernel setting, set now and at every boot, as Ansible's `sysctl` with
+`sysctl_set=yes` sets it:
+
+```fettle
+sysctl "net.ipv4.ip_forward"
+  value = "1"
+
+sysctl "net.ipv4.tcp_rmem"
+  value = "4096 87380 6291456"
+```
+
+The key is written with dots, as `sysctl -a` lists it. The running value is the setting's file
+under `/proc/sys`, written as `sysctl -w` writes it, so the host needs no `sysctl` program. The
+value at boot is the drop-in `/etc/sysctl.d/99-fettle-<key>.conf`, one file a key, holding a
+comment and `key = value`; systemd-sysctl and OpenRC's `sysctl` service read it at boot. The
+running value is set first, so a value the kernel refuses fails the resource and is never kept for
+the next boot. A setting of several values compares with single spaces between them, as the
+kernel separates them with tabs.
+
+```
+  + sysctl net.ipv4.ip_forward                      0 -> 1
+  ~ sysctl vm.swappiness                            10 at boot
+```
+
+`10 at boot` says the running value is right and only the drop-in differs. `present = false`
+removes the drop-in; the running value stays until the next boot. A key the running kernel does
+not have cannot be planned, unless a `package`, `command` or `archive` before it may still load
+what makes it (a `command` running `modprobe br_netfilter`): it then plans `(not in the running
+kernel yet)` and is judged again at apply. A key or a `value` the checker can see is wrong is
+`E0299`.
+
+### hostname and timezone
+
+```fettle
+hostname "web1"
+
+timezone "Europe/Paris"
+```
+
+`hostname` sets the running name and `/etc/hostname`, with `hostnamectl set-hostname` on systemd.
+Elsewhere, and where `/etc/hostname` is a mount point, as in a container, it writes the file where
+it stands and runs `hostname`. Like Ansible's `hostname`, it leaves `/etc/hosts` alone; declare the
+line the name needs there with a `lineInFile`. `host.hostname` is a fact gathered when the run
+connects, so it keeps the old name for the rest of that run. A name that is not dot-joined labels
+of letters, digits and `-`, at most 64 characters, is `E0300`.
+
+`timezone` makes `/etc/localtime` a link to the zone's file under `/usr/share/zoneinfo`, with
+`timedatectl set-timezone` on systemd (Debian, Ubuntu, the RHEL family) and `ln -sf` elsewhere
+(Alpine), and writes Debian's `/etc/timezone` where the host has one. A copy of the zone's file at
+`/etc/localtime` is in sync. A zone the host's zone data does not hold cannot be planned. Alpine's
+images have no zone data at all: declare `package "tzdata"` before the zone, which then plans
+`(tzdata is not installed yet)` and is set in the same run. A zone's name that is not one is
+`E0301`.
+
+### mount
+
+A `mount` is a mount point's line in `/etc/fstab`, and the file system mounted there:
+
+```fettle
+mount "/data"
+  src = "/dev/vdb"
+  fstype = "ext4"
+  options = "noatime,nofail"
+  passno = 2
+```
+
+The line is `src path fstype options dump passno`, with `options` `defaults`, and `dump` and
+`passno` `0` when not given. Every uncommented line mounting at the path is replaced by it and the
+other lines are kept in their order. Mounting makes the mount point; nothing is ever formatted, so
+the file system is made by hand or by a `command` before it. A mounted file system whose `options`
+change is remounted (`mount -o remount`); one whose `src` or `fstype` changes is unmounted and
+mounted again.
+
+| Ansible's `state` | fettle |
+|---|---|
+| `mounted` | the default |
+| `unmounted` | `mounted = false`: the line stays, the file system is unmounted |
+| `absent` | `present = false`: the line goes, the file system is unmounted |
+| `present` | none: every field declares a state, so the line is declared with `mounted` |
+
+What is on the mounted file system comes after the mount in the order: a path below the mount
+point, a `directory` at it (the file system's top), and a mount below it. A file declared at
+`/data/www/index.html` is written on the mounted disk, never under it. Swap has no mount point; its
+line is a `lineInFile "/etc/fstab"`. A mount point or a word of the line holding white space, `#`
+or `\`, a negative `dump` or `passno`, and `mounted = true` with `present = false` are `E0302`.

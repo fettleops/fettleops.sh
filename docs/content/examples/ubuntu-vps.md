@@ -76,8 +76,7 @@ password; that is all it needs.
 
 ```
 inventory.fettle            the machines, their variables and their roles
-kinds/system.fettle         kinds of this project: sysctl, hostname
-kinds/ufw.fettle            ufwAllow, ufwStatus
+kinds/ufw.fettle            kinds of this project: ufwAllow, ufwStatus
 kinds/postgres.fettle       pgRole, pgDatabase
 roles/base.fettle           baseSystem: name, clock, swap, packages, upgrades
 roles/admin.fettle          operator, sshHardening
@@ -202,62 +201,22 @@ apply vps as h ->
   nginxSite(Site(h.vars.domain, hello.port, h.vars.acmeEmail))
 ```
 
-### kinds/system.fettle
+### kinds/ufw.fettle
 
-fettle's built-in kinds (`file`, `package`, `service`, `user`, `cron` and the rest) cover most of
-a server. For what they do not, a program declares a `kind` of its own: what an Ansible user
-writes a module in Python for, in four lines. `probe` is a command that reads the machine; `ok`
-judges what it printed; `apply` is the command that puts things right; `show` is what the plan
-prints. Every probe of a host runs in one SSH round trip when fettle plans. `apply` runs only
-where `ok` is false, and fettle probes again afterwards and fails the resource if `ok` still does
-not hold, so a kind cannot be run without asking first and cannot claim a change that did not
-happen.
+fettle's built-in kinds (`file`, `package`, `service`, `user`, `cron`, `sysctl`, `hostname`,
+`timezone` and the rest) cover most of a server. For what they do not, a program declares a `kind`
+of its own: what an Ansible user writes a module in Python for, in four lines. `probe` is a
+command that reads the machine; `ok` judges what it printed; `apply` is the command that puts
+things right; `show` is what the plan prints. Every probe of a host runs in one SSH round trip
+when fettle plans. `apply` runs only where `ok` is false, and fettle probes again afterwards and
+fails the resource if `ok` still does not hold, so a kind cannot be run without asking first and
+cannot claim a change that did not happen.
 
 Each command is written `cmd"…"`, as it would be typed at a prompt: the text splits into words at
 spaces, each interpolation, `$name` or `${…}`, is one word whatever it holds, and no shell runs,
 so nothing in a value can be read as shell syntax.
 
-<!-- file: kinds/system.fettle -->
-```fettle
-/* Resource kinds of this project's own, for what fettle has no built-in kind
-   for. A `kind` is what an Ansible user writes a custom module in Python for,
-   in four lines: `probe` reads the state on the machine, `ok` says from what
-   it printed whether the state is right, `apply` puts it right, and `show` is
-   the line `fettle plan` prints when it is not. fettle runs `apply` only where
-   `ok` is false, then probes again and fails the resource if `ok` still does
-   not hold, so a kind is idempotent by construction: it has no way to run a
-   command without asking first.
-
-   Every probe of a host runs in one SSH round trip at plan time, with the
-   built-in kinds' own. The roles import these kinds as they would a role:
-   `import kinds.{sysctl}`.
-   */
-module kinds
-
-/* A kernel setting of the running system, as `sysctl -w` sets it. It does not
-   outlive a reboot: the role that uses it writes the same setting to
-   /etc/sysctl.d too.
-   */
-kind sysctl(key: string, value: string)
-  probe = cmd"sysctl -n $key"
-  ok = probe.stdout.trim() == value
-  apply = cmd"sysctl -w $key=$value"
-  show = "$key = ${probe.stdout.trim()} -> $value"
-
-/* The machine's host name. `hostnamectl` changes the running name and writes
-   /etc/hostname in one step, so there is nothing else to keep in step with
-   it.
-   */
-kind hostname(name: string)
-  probe = cmd"hostnamectl hostname"
-  ok = probe.stdout.trim() == name
-  apply = cmd"hostnamectl hostname $name"
-  show = "${probe.stdout.trim()} -> $name"
-```
-
-### kinds/ufw.fettle
-
-The firewall as two kinds. `ufwAllow "443/tcp"` is one rule; `ufwStatus "active"` is the firewall
+The firewall is two kinds. `ufwAllow "443/tcp"` is one rule; `ufwStatus "active"` is the firewall
 switched on. A `match` on a string with a last arm that `fail`s stops the plan with that message
 for a title the kind does not know, before anything has run.
 
@@ -273,8 +232,21 @@ default policy changes.
 
 <!-- file: kinds/ufw.fettle -->
 ```fettle
-/* ufw, Ubuntu's firewall front end: a rule that lets traffic in, and the
-   firewall switched on.
+/* Resource kinds of this project's own, for what fettle has no built-in kind
+   for. A `kind` is what an Ansible user writes a custom module in Python for,
+   in four lines: `probe` reads the state on the machine, `ok` says from what
+   it printed whether the state is right, `apply` puts it right, and `show` is
+   the line `fettle plan` prints when it is not. fettle runs `apply` only where
+   `ok` is false, then probes again and fails the resource if `ok` still does
+   not hold, so a kind is idempotent by construction: it has no way to run a
+   command without asking first.
+
+   Every probe of a host runs in one SSH round trip at plan time, with the
+   built-in kinds' own. The roles import these kinds as they would a role:
+   `import kinds.{ufwAllow}`.
+
+   This file holds ufw's, Ubuntu's firewall front end: a rule that lets
+   traffic in, and the firewall switched on.
    */
 module kinds
 
@@ -293,9 +265,8 @@ kind ufwAllow(rule: string)
 /* The firewall's state, `active` or `inactive`, as `ufw status` reports it
    on its `Status:` line.
    */
-ufwState(report: string) -> string = report.split("\n").filter(
-  l -> l.startsWith("Status: "),
-)
+ufwState(report: string) -> string = report.split("\n")
+  .filter(l -> l.startsWith("Status: "))
   .mkString("")
   .replace("Status: ", "")
 
@@ -393,10 +364,11 @@ Three things to notice. `assert` stops the run on anything but Ubuntu, using a f
 gathers when it connects: `host.distro is Ubuntu(_)` holds for any Ubuntu release, and the
 message after `else` is what the run reports otherwise. `command "swapfile"` uses `creates`, so it runs only while
 `/swapfile` is missing, as Ansible's `creates:` does, and `command "swapon"` runs only when
-`swapfile` has just run (`on swapfile -> run`), as an Ansible handler would. And each kernel
-setting is written twice, once by the `sysctl` kind for the running kernel and once into
-`/etc/sysctl.d` for the next boot, from one map, so the two cannot disagree. The APT settings at
-the end are `"""…"""` strings, which hold their quotes without a backslash.
+`swapfile` has just run (`on swapfile -> run`), as an Ansible handler would. And the name, the
+time zone and the kernel settings are built-in kinds, one line or two each: `sysctl` sets a
+setting in the running kernel and in a file of `/etc/sysctl.d` for the next boot, as Ansible's
+`sysctl` module does. The APT settings at the end are `"""…"""` strings, which hold their quotes
+without a backslash.
 
 <!-- file: roles/base.fettle -->
 ```fettle
@@ -405,8 +377,6 @@ the end are `"""…"""` strings, which hold their quotes without a backslash.
    the inventory imports from.
    */
 module roles
-
-import kinds.{hostname, sysctl}
 
 val basePackages = [
   "ca-certificates",
@@ -443,16 +413,15 @@ role baseSystem(name: string, timezone: string, swap: size)
     line = "127.0.1.1 $name"
     replaces = "127\\.0\\.1\\.1[[:space:]].*"
 
+  /* The running name and /etc/hostname, set by `hostnamectl`. /etc/hosts is
+     the `lineInFile` above, as fettle's `hostname` leaves it alone.
+     */
   hostname name
 
-  /* The time zone is what `timedatectl set-timezone` writes: a link and a
-     file.
+  /* /etc/localtime, set by `timedatectl set-timezone`, and Debian's
+     /etc/timezone with it.
      */
-  symlink "/etc/localtime"
-    target = "/usr/share/zoneinfo/$timezone"
-
-  file "/etc/timezone"
-    content = "$timezone\n"
+  timezone timezone
 
   /* Packages next to each other install in one apt transaction, and the
      index is refreshed at most once a run.
@@ -478,18 +447,12 @@ role baseSystem(name: string, timezone: string, swap: size)
   lineInFile "/etc/fstab"
     line = "/swapfile none swap sw 0 0"
 
-  /* Each setting twice: `sysctl` (kinds/system.fettle) for the running
-     kernel, the file for the next boot. Ansible's sysctl module does both in
-     one task.
+  /* Each setting in the running kernel and in a file of /etc/sysctl.d for
+     the next boot, as Ansible's sysctl module does.
      */
   for (key, value) in kernelSettings
     sysctl key
       value = value
-
-  file "/etc/sysctl.d/90-fettle.conf"
-    content = lines(
-      for (key, value) in kernelSettings yield "$key = $value",
-    )
 
   // Security updates installed every day, unattended. Which updates count is
   // Ubuntu's own `50unattended-upgrades`, which allows only the security
@@ -1258,22 +1221,15 @@ web1 (ubuntu 24.04, amd64)
       -127.0.1.1	app.example.com	app
       +127.0.1.1 web1
   ~ hostname web1                                   app -> web1
-  ~ symlink /etc/localtime                          target /usr/share/zoneinfo/E
-tc/UTC -> /usr/share/zoneinfo/America/Montreal
-  ~ file /etc/timezone
-      @@ -1 +1 @@
-      -Etc/UTC
-      +America/Montreal
+  ~ timezone America/Montreal                       Etc/UTC -> America/Montreal
   + package unzip                                   install 6.0-28ubuntu4.1
   > command swapfile                                /swapfile does not exist
   > command swapon                                  run (command swapfile)
   ~ lineInFile /etc/fstab "/swapfile none swap sw 0 0"  1 line added
       @@ -3,0 +4 @@
       +/swapfile none swap sw 0 0
-  ~ sysctl vm.swappiness                            vm.swappiness = 60 -> 10
-  ~ sysctl vm.vfs_cache_pressure                    vm.vfs_cache_pressure = 100 
--> 50
-  + file /etc/sysctl.d/90-fettle.conf               2 lines
+  + sysctl vm.swappiness                            60 -> 10
+  + sysctl vm.vfs_cache_pressure                    100 -> 50
   ~ file /etc/apt/apt.conf.d/20auto-upgrades
       @@ -2,0 +3 @@
       +APT::Periodic::AutocleanInterval "7";
@@ -1344,12 +1300,12 @@ ckage nginx`)
   > service nginx                                   reload (file /etc/nginx/site
 s-available/app.example.com, symlink /etc/nginx/sites-enabled/app.example.com)
 
-Plan: 1 host; 29 to create, 19 to change, 0 to remove, 8 actions.
+Plan: 1 host; 30 to create, 16 to change, 0 to remove, 8 actions.
 ```
 
-The project's own kinds plan like the built-in ones: `sysctl` shows the value it found and the one
-it will set, `ufwStatus` that the firewall is off. The env file's content is `(secret)`, never a
-diff, and its change fires `pgRole`'s own action `setPassword`. A file whose directory is not on
+`sysctl` shows the value it found and the one it will set, and `timezone` the zone. The project's
+own kinds plan like the built-in ones: `ufwStatus` shows that the firewall is off. The env file's
+content is `(secret)`, never a diff, and its change fires `pgRole`'s own action `setPassword`. A file whose directory is not on
 the machine yet, such as `/etc/nginx/sites-available`, is left to the resources before it that may
 make that directory: packages and commands, whose commands fettle cannot see into. The plan names
 the likely one, the package named after a component of the directory's path (`package nginx`);
@@ -1363,21 +1319,19 @@ goes, so the link nginx's package makes is removed in the same run (below).
 ### Applying it
 
 `fettle apply` prints the same plan, asks before going on (`--yes` answers), and reports each
-resource as it is done. 53 changes in 66 seconds, most of it apt:
+resource as it is done. 51 changes in 66 seconds, most of it apt:
 
 ```
 web1  changed file /etc/cloud/cloud.cfg.d/99-fettle-hostname.cfg
 web1  changed lineInFile /etc/hosts "127.0.1.1 web1"
 web1  changed hostname web1
-web1  changed symlink /etc/localtime
-web1  changed file /etc/timezone
+web1  changed timezone America/Montreal
 web1  changed package unzip
 web1  changed command swapfile
 web1  changed command swapon: run
 web1  changed lineInFile /etc/fstab "/swapfile none swap sw 0 0"
 web1  changed sysctl vm.swappiness
 web1  changed sysctl vm.vfs_cache_pressure
-web1  changed file /etc/sysctl.d/90-fettle.conf
 web1  changed file /etc/apt/apt.conf.d/20auto-upgrades
 web1  changed file /etc/apt/apt.conf.d/52fettle-unattended
 web1  changed user deploy
@@ -1419,8 +1373,8 @@ web1  changed file /etc/nginx/sites-available/app.example.com
 web1  changed symlink /etc/nginx/sites-enabled/app.example.com
 web1  changed symlink /etc/nginx/sites-enabled/default
 web1  changed service nginx: reload
-web1  [56/56]  changed 53
-web1: done in 66 s. 53 changed, 0 failed, 0 unreachable.
+web1  [54/54]  changed 51
+web1: done in 66 s. 51 changed, 0 failed, 0 unreachable.
 ```
 
 ### The second plan

@@ -139,6 +139,10 @@ server {
 | vars, `group_vars`, `host_vars` | a group's variable type (`group web: WebVars`), the group's defaults and each host's values; a role's parameters |
 | Jinja template | a `.tmpl` file with `@params(…)`, rendered by `render(…)` |
 | Jinja filters | methods of the value: `s.toLower()`, `xs.mkString(",")`, `x.toYaml()` ([built-in functions](/reference/functions/)) |
+| `regex_replace('^v', '')` on `version` | `version.replaceAll(re"^v", "")`; `'\\1'` references are a function of the groups: `v.replaceAll(re"(\d+)\.(\d+)", (a, b) -> "$b.$a")` ([regular expressions](/reference/functions/#regular-expressions)) |
+| `regex_search('v(\\d+)', '\\1')` on `version` | `version.groups(re"v(\d+)")`, a `string?`; with several groups a tuple, taken apart with `match`; the whole match is `version.find(re"v\d+")` |
+| `regex_findall('\\d+')` on `out` | `out.findAll(re"\d+")`, a `[string]` |
+| `name is search('^web')`, `name is match('web')` | `name.matches(re"^web")`: a pattern matches anywhere unless anchored, so Jinja's `match` is a pattern beginning with `^` |
 | Ansible Vault | a `.vault` file and `secret.vault(file, name)` ([secrets in a vault](/reference/vault/)) |
 | inventory | `group` and `host` declarations, with `connect` settings ([reaching a host](/reference/reaching-a-host/)) |
 | `become: true` | `become = Sudo` (or `SudoPassword`, `Doas`) on a `connect`, group or host |
@@ -157,3 +161,7 @@ server {
 | `apt: upgrade=dist` (or `full`) | `upgrade "full"` |
 | `apt: update_cache=yes cache_valid_time=3600` | `refresh = 1h` on a `package` or an `upgrade` (the default) |
 | `reboot_required` from `/var/run/reboot-required` | a `note:` line at the end of `fettle apply`; fettle never reboots |
+| `sysctl: name=net.ipv4.ip_forward value=1 sysctl_set=yes` | `sysctl "net.ipv4.ip_forward"` with `value = "1"`: the running value and a drop-in in `/etc/sysctl.d` ([sysctl](/reference/plan-and-apply/#sysctl)) |
+| `hostname: name=web1` | `hostname "web1"`; `/etc/hosts` is a `lineInFile` in both ([hostname](/reference/plan-and-apply/#hostname-and-timezone)) |
+| `timezone: name=Europe/Paris` | `timezone "Europe/Paris"` |
+| `mount: path=/data src=/dev/vdb fstype=ext4 state=mounted` | `mount "/data"` with `src = "/dev/vdb"` and `fstype = "ext4"`; `state=unmounted` is `mounted = false`, `absent` is `present = false` ([mount](/reference/plan-and-apply/#mount)) |
