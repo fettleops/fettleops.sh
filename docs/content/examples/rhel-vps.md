@@ -90,7 +90,6 @@ needs.
 
 ```
 inventory.fettle            the machines, their variables and their roles
-kinds/system.fettle         kinds of this project: sysctl, hostname
 kinds/firewalld.fettle      firewalldService
 kinds/selinux.fettle        seBoolean
 kinds/postgres.fettle       pgRole, pgDatabase
@@ -213,13 +212,23 @@ apply vps as h ->
   nginxSite(Site(h.vars.domain, hello.port, h.vars.acmeEmail))
 ```
 
-### kinds/system.fettle
+### kinds/firewalld.fettle
 
 A `kind` is a resource type of the project's own: `probe` reads the machine, `ok` judges what it
-printed, `apply` puts things right, and `show` is what the plan prints. These two, a kernel
-setting and the host name, work the same on every systemd distribution.
+printed, `apply` puts things right, and `show` is what the plan prints. The kernel setting, the
+host name and the time zone need none of the project's own: fettle has the kinds `sysctl`,
+`hostname` and `timezone` built in, and `roles/base.fettle` uses them directly.
 
-<!-- file: kinds/system.fettle -->
+firewalld keeps two configurations: the running one, and the permanent one it loads when it
+starts. `firewall-cmd --add-service` changes the first, `--permanent --add-service` the second;
+Ansible's firewalld module takes `immediate: true` and `permanent: true` to do both, and so does
+this kind's `apply`. The probe asks the permanent configuration, which is the one a reboot keeps.
+`firewall-cmd` answers a query with its exit status, so `ok` reads `probe.exit` rather than the
+output. The parameter `allowed`, true unless a caller says otherwise, makes the same kind shut a
+service: `ok` compares the exit status with it, and a local `val`, `change`, holds the option
+(`--add-service` or `--remove-service`) that both commands take.
+
+<!-- file: kinds/firewalld.fettle -->
 ```fettle
 /* Resource kinds of this project's own, for what fettle has no built-in kind
    for. A `kind` is what an Ansible user writes a custom module in Python for,
@@ -232,66 +241,37 @@ setting and the host name, work the same on every systemd distribution.
 
    Every probe of a host runs in one SSH round trip at plan time, with the
    built-in kinds' own. The roles import these kinds as they would a role:
-   `import kinds.{sysctl}`.
+   `import kinds.{firewalldService}`.
+
+   This file holds firewalld's, the firewall of the RHEL family: a service it
+   lets in or keeps out, by the name firewalld gives it (`ssh`, `http`,
+   `https`).
    */
 module kinds
 
-/* A kernel setting of the running system, as `sysctl -w` sets it. It does not
-   outlive a reboot: the role that uses it writes the same setting to
-   /etc/sysctl.d too.
+/* One service let in through the default zone, or with `allowed = false`
+   kept out, now and after a reload or a reboot. firewalld keeps two
+   configurations, the running one and the permanent one it loads at start;
+   `apply` changes both, as Ansible's firewalld module does with `permanent`
+   and `immediate`, so nothing waits for a reload. The probe asks the
+   permanent one, and `firewall-cmd` answers with its exit status: 0 when the
+   service is in. `change` is the option both commands take, worked out once
+   for the parts after it. firewall-cmd talks to the running daemon, so the
+   role starts firewalld before any of these; on a host without firewalld yet
+   the probe fails as a missing program, and the plan waits for the
+   `package "firewalld"` before it.
    */
-kind sysctl(key: string, value: string)
-  probe = cmd"sysctl -n $key"
-  ok = probe.stdout.trim() == value
-  apply = cmd"sysctl -w $key=$value"
-  show = "$key = ${probe.stdout.trim()} -> $value"
-
-/* The machine's host name. `hostnamectl` changes the running name and writes
-   /etc/hostname in one step, so there is nothing else to keep in step with
-   it.
-   */
-kind hostname(name: string)
-  probe = cmd"hostnamectl hostname"
-  ok = probe.stdout.trim() == name
-  apply = cmd"hostnamectl hostname $name"
-  show = "${probe.stdout.trim()} -> $name"
-```
-
-### kinds/firewalld.fettle
-
-firewalld keeps two configurations: the running one, and the permanent one it loads when it
-starts. `firewall-cmd --add-service` changes the first, `--permanent --add-service` the second;
-Ansible's firewalld module takes `immediate: true` and `permanent: true` to do both, and so does
-this kind's `apply`. The probe asks the permanent configuration, which is the one a reboot keeps.
-`firewall-cmd` answers a query with its exit status, so `ok` reads `probe.exit` rather than the
-output.
-
-<!-- file: kinds/firewalld.fettle -->
-```fettle
-/* firewalld, the firewall of the RHEL family: a service it lets in, by the
-   name firewalld gives it (`ssh`, `http`, `https`).
-   */
-module kinds
-
-/* One service let in through the default zone, now and after a reload or a
-   reboot. firewalld keeps two configurations, the running one and the
-   permanent one it loads at start; `apply` adds the service to both, as
-   Ansible's firewalld module does with `permanent` and `immediate`, so
-   nothing waits for a reload. The probe asks the permanent one, and
-   `firewall-cmd` answers with its exit status: 0 when the service is in.
-   firewall-cmd talks to the running daemon, so the role starts firewalld
-   before any of these; on a host without firewalld yet the probe fails as a
-   missing program, and the plan waits for the `package "firewalld"` before
-   it.
-   */
-kind firewalldService(name: string)
+kind firewalldService(name: string, allowed: bool = true)
   probe = cmd"firewall-cmd --permanent --query-service=$name"
-  ok = probe.exit == 0
+  ok = (probe.exit == 0) == allowed
+  val change =
+    if allowed then "--add-service=$name"
+    else "--remove-service=$name"
   apply = sh"""
-    firewall-cmd --add-service=$name &&
-      firewall-cmd --permanent --add-service=$name
+    firewall-cmd $change &&
+      firewall-cmd --permanent $change
     """
-  show = "allow $name"
+  show = if allowed then "allow $name" else "close $name"
 ```
 
 ### kinds/selinux.fettle
@@ -407,8 +387,6 @@ copy-on-write, which `mkswap --file` makes.
    */
 module roles
 
-import kinds.{hostname, sysctl}
-
 /* curl is not in the list: the images have curl-minimal, which provides
    the same command and which the full package conflicts with.
    */
@@ -449,11 +427,11 @@ role baseSystem(name: string, timezone: string, swap: size)
     line = "127.0.1.1 $name"
     replaces = "127\\.0\\.1\\.1[[:space:]].*"
 
+  // The running name and /etc/hostname, set by `hostnamectl`.
   hostname name
 
-  // The time zone is what `timedatectl set-timezone` writes: one link.
-  symlink "/etc/localtime"
-    target = "/usr/share/zoneinfo/$timezone"
+  // /etc/localtime, set by `timedatectl set-timezone`.
+  timezone timezone
 
   /* EPEL, the Fedora project's extra packages for Enterprise Linux, where
      RHEL and its rebuilds find htop, certbot, fail2ban and gunicorn. Fedora
@@ -506,18 +484,12 @@ role baseSystem(name: string, timezone: string, swap: size)
   lineInFile "/etc/fstab"
     line = "/swapfile none swap defaults 0 0"
 
-  /* Each setting twice: `sysctl` (kinds/system.fettle) for the running
-     kernel, the file for the next boot. Ansible's sysctl module does both in
-     one task.
+  /* Each setting in the running kernel and in a file of /etc/sysctl.d for
+     the next boot, as Ansible's sysctl module does.
      */
   for (key, value) in kernelSettings
     sysctl key
       value = value
-
-  file "/etc/sysctl.d/90-fettle.conf"
-    content = lines(
-      for (key, value) in kernelSettings yield "$key = $value",
-    )
 
   /* Security updates installed every day, unattended, by dnf-automatic.
      Fedora 41 and later run dnf5, whose `dnf5-plugin-automatic` provides the
@@ -546,7 +518,9 @@ role baseSystem(name: string, timezone: string, swap: size)
   /* The timer runs at 04:00, give or take half an hour, rather than the
      stock 06:00, so a reboot comes at a quiet hour. `OnCalendar=` with
      nothing clears the stock time before the line that sets the new one.
+     The package ships the timer but no drop-in directory for it.
      */
+  directory "/etc/systemd/system/dnf-automatic.timer.d"
   val schedule = file "/etc/systemd/system/dnf-automatic.timer.d/fettle.conf"
     content = lines(
       [
@@ -633,21 +607,34 @@ starting it never cuts off the session fettle is working through. fail2ban's pac
 and EPEL bans through firewalld; the jail only has to read sshd's failures from the journal, which
 takes `python3-systemd`.
 
+The default zone of a fresh image opens more than SSH: `cockpit`, the web console on port 9090,
+on Rocky and AlmaLinux, and `mdns` on Fedora. The role's `closed`, which names those two unless a
+caller passes another list, shuts them with the same kind, so the zone ends up holding only what
+the program asked for and `dhcpv6-client`.
+
 <!-- file: roles/firewall.fettle -->
 ```fettle
-/* The firewall and the guard on SSH: firewalld lets in only what `allowed`
-   names, and fail2ban bans an address that keeps failing to log in.
+/* The firewall and the guard on SSH: firewalld lets in what `allowed` names
+   and shuts what `closed` names, so the default zone keeps open only those
+   and `dhcpv6-client`, and fail2ban bans an address that keeps failing to
+   log in.
    */
 module roles
 
 import kinds.{firewalldService}
 
-/* `allowed` holds firewalld's own service names, such as `ssh` and `https`
-   (`firewall-cmd --get-services` lists them). Each is let in by the
-   project's own kind `firewalldService` (kinds/firewalld.fettle).
+/* `allowed` and `closed` hold firewalld's own service names, such as `ssh`
+   and `https` (`firewall-cmd --get-services` lists them), each let in or
+   shut by the project's own kind `firewalldService` (kinds/firewalld.fettle).
+   Besides SSH, the images' default zone also lets in `cockpit`, the web
+   console on port 9090 (on Rocky and AlmaLinux), or `mdns` (on Fedora),
+   which `closed` shuts by default, and `dhcpv6-client`, which stays because
+   a host that gets its IPv6 address over DHCPv6 needs it. Shutting a service
+   the image never opened is already as declared.
    */
 role firewall(
   allowed: [string],
+  closed: [string] = ["cockpit", "mdns"],
   bantime: duration = 1h,
   maxRetry: int = 5,
 )
@@ -665,6 +652,10 @@ role firewall(
 
   for service in allowed
     firewalldService service
+
+  for service in closed
+    firewalldService service
+      allowed = false
 
   /* fail2ban reads sshd's failures from the systemd journal, which needs
      python3-systemd, and bans through firewalld, which its packaging in
@@ -1058,44 +1049,48 @@ role nginxSite(site: Site)
 
 ## Applying it to a real machine
 
-<!-- REPLACE: every block of this section with the output recorded on a fresh Rocky Linux 10
-     VPS, and the prose's counts and times with that run's. -->
-
-> **Pending a recorded run.** The blocks in this section show the shape of the output on a fresh
-> Rocky Linux 10 VPS; they are replaced with a recorded run before this page is published.
+The output below was recorded on a fresh Fedora 44 VPS, with the host name and the domain
+replaced by `web1` and `app.example.com`. Output lines wider than 80 columns are shown wrapped at
+column 80, as a terminal wraps them.
 
 ### The first plan
 
 `fettle plan` reads the machine in one SSH round trip and prints what applying would do, changing
-nothing. `+` is a resource to create, `~` one to change, and `>` an action a trigger will run.
-Three things in it are the Red Hat family's. EPEL's packages (`htop`, `fail2ban`,
-`python3-gunicorn`, `certbot`) are `(not in the repositories yet)`: they wait for
-`epel-release`. The firewalld services show as to change, since `firewall-cmd` cannot answer
-while firewalld is stopped; once it runs, `ssh` is found let in already. And nginx starts before
-the certificate, its reload placed after the site.
+nothing. `+` is a resource to create, `~` one to change, and `>` an action a trigger will run;
+the last line counts them: 38 to create, 21 to change, 11 actions. Four things in it are the
+family's or the image's. A package waiting to be installed shows the version dnf would install.
+The image's host name, `localhost.localdomain` here, is the one the plan changes to `web1`.
+Fedora ships htop, fail2ban, gunicorn and certbot itself, so there is no `epel-release` and no
+package waits on one; on Rocky Linux, AlmaLinux and RHEL they are `(not in the repositories yet)`
+until it is in. And Fedora's image has no firewalld: `firewall-cmd` cannot answer, so each
+firewalld service, the two to be shut included, shows as to change until the package is
+installed and the service runs.
 
 ```
-web1 (rhel 10, amd64)
+web1 (fedora 44, amd64)
   + file /etc/cloud/cloud.cfg.d/99-fettle-hostname.cfg  1 line
   ~ lineInFile /etc/hosts "127.0.1.1 web1"          1 line added
-  ~ hostname web1                                   localhost -> web1
-  ~ symlink /etc/localtime                          target ../usr/share/zoneinfo
-/UTC -> /usr/share/zoneinfo/America/Montreal
-  + package epel-release                            install …
-  + package git                                     install …
-  + package htop                                    install … (not in the repo
-sitories yet)
-  + package unzip                                   install …
-  + package vim-enhanced                            install …
+      @@ -9,0 +10 @@
+      +127.0.1.1 web1
+  ~ hostname web1                                   localhost.localdomain -> web
+1
+  ~ timezone America/Montreal                       UTC -> America/Montreal
+  + package cronie                                  install 1.7.2-16.fc44
+  + package git                                     install 2.56.1-1.fc44
+  + package htop                                    install 3.4.1-3.fc44
+  + package vim-enhanced                            install 9.2.1514-1.fc44
+  ~ service crond                                   start, enable (not installed
+ yet)
   > command swapfile                                /swapfile does not exist
   > command swapon                                  run (command swapfile)
   ~ lineInFile /etc/fstab "/swapfile none swap defaults 0 0"  1 line added
-  ~ sysctl vm.swappiness                            vm.swappiness = 30 -> 10
-  ~ sysctl vm.vfs_cache_pressure                    vm.vfs_cache_pressure = 100 
--> 50
-  + file /etc/sysctl.d/90-fettle.conf               2 lines
-  + package dnf-automatic                           install …
+      @@ -6,0 +7 @@
+      +/swapfile none swap defaults 0 0
+  + sysctl vm.swappiness                            60 -> 10
+  + sysctl vm.vfs_cache_pressure                    100 -> 50
+  + package dnf-automatic                           install 5.4.9.0-1.fc44
   + file /etc/dnf/automatic.conf                    7 lines
+  + directory /etc/systemd/system/dnf-automatic.timer.d
   + file /etc/systemd/system/dnf-automatic.timer.d/fettle.conf  4 lines
   ~ service dnf-automatic.timer                     start, enable (not installed
  yet)
@@ -1107,41 +1102,51 @@ h, 1 key
   + file /etc/ssh/sshd_config.d/00-hardening.conf   10 lines
   > service sshd                                    reload (file /etc/ssh/sshd_c
 onfig.d/00-hardening.conf)
-  ~ service firewalld                               start, enable
-  ~ firewalldService ssh                            allow ssh
-  ~ firewalldService http                           allow http
-  ~ firewalldService https                          allow https
-  + package fail2ban                                install … (not in the repo
-sitories yet)
-  + package python3-systemd                         install …
+  + package firewalld                               install 2.4.4-1.fc44
+  ~ service firewalld                               start, enable (not installed
+ yet)
+  ~ firewalldService ssh                            (firewall-cmd is not install
+ed yet)
+  ~ firewalldService http                           (firewall-cmd is not install
+ed yet)
+  ~ firewalldService https                          (firewall-cmd is not install
+ed yet)
+  ~ firewalldService cockpit                        (firewall-cmd is not install
+ed yet)
+  ~ firewalldService mdns                           (firewall-cmd is not install
+ed yet)
+  + package fail2ban                                install 1.1.0-16.fc44
+  + package python3-systemd                         install 235-18.fc44
   + file /etc/fail2ban/jail.d/sshd.local            9 lines (its directory /etc/
 fail2ban/jail.d is to be made by `package fail2ban`)
   ~ service fail2ban                                start, enable (not installed
  yet)
   > service fail2ban                                reload (file /etc/fail2ban/j
 ail.d/sshd.local)
-  + package postgresql-server                       install …
+  + package postgresql-server                       install 18.6-1.fc44
   > command initdb                                  /var/lib/pgsql/data/PG_VERSI
 ON does not exist
-  + file /var/lib/pgsql/data/pg_hba.conf            5 lines
+  + file /var/lib/pgsql/data/pg_hba.conf            5 lines (its directory /var/
+lib/pgsql/data is to be made by `package cronie` … `command initdb` (11 earlier 
+resources))
   ~ lineInFile /var/lib/pgsql/data/postgresql.conf "password_encryption = scram-
-sha-256"  1 line added
+sha-256"  1 line added (no such file yet)
   ~ service postgresql                              start, enable (not installed
  yet)
   > service postgresql                              reload (file /var/lib/pgsql/
 data/pg_hba.conf, lineInFile /var/lib/pgsql/data/postgresql.conf "password_encry
 ption = scram-sha-256")
   + directory /var/lib/pgsql/backups                mode 0700, owner postgres:po
-stgres
+stgres (its directory /var/lib/pgsql is to be made by `package cronie` … `comman
+d initdb` (11 earlier resources))
   + file /usr/local/bin/pg-backup                   7 lines
-  + cron pg-backup                                  15 3 * * * as postgres (no u
-ser `postgres` yet)
+  + cron pg-backup                                  15 3 * * * as postgres (cron
+ is not installed yet) (no user `postgres` yet)
   ~ pgRole hello                                    create role hello
   ~ pgDatabase hello                                create database hello owned 
 by hello
-  + package python3-psycopg2                        install …
-  + package python3-gunicorn                        install … (not in the repo
-sitories yet)
+  + package python3-psycopg2                        install 2.9.10-5.fc44
+  + package python3-gunicorn                        install 23.0.0-7.fc44
   + user hello                                      shell /usr/sbin/nologin, hom
 e /srv/hello, system
   + directory /srv/hello                            mode 0750, owner root:hello
@@ -1159,9 +1164,8 @@ e /srv/hello, system
 lo.py, file /etc/hello/env, file /etc/hello/gunicorn.conf.py, file /etc/systemd/
 system/hello.service)
   + file /etc/logrotate.d/hello                     15 lines
-  + package nginx                                   install …
-  + package certbot                                 install … (not in the repo
-sitories yet)
+  + package nginx                                   install 1.30.8-2.fc44
+  + package certbot                                 install 5.10.0-1.fc44
   ~ service nginx                                   start, enable (not installed
  yet)
   ~ seBoolean httpd_can_network_connect             httpd_can_network_connect --
@@ -1169,42 +1173,46 @@ sitories yet)
   > command certbot-app.example.com                 /etc/letsencrypt/live/app.ex
 ample.com/fullchain.pem does not exist
   + file /etc/letsencrypt/renewal-hooks/deploy/reload-nginx  2 lines (its direct
-ory /etc/letsencrypt/renewal-hooks/deploy is to be made by `package epel-release
-` … `command certbot-app.example.com` (…))
+ory /etc/letsencrypt/renewal-hooks/deploy is to be made by `package cronie` … `c
+ommand certbot-app.example.com` (16 earlier resources))
   ~ service certbot-renew.timer                     start, enable (not installed
  yet)
-  + file /etc/nginx/conf.d/app.example.com.conf     46 lines (its directory /etc
+  + file /etc/nginx/conf.d/app.example.com.conf     47 lines (its directory /etc
 /nginx/conf.d is to be made by `package nginx`)
   > service nginx                                   reload (file /etc/nginx/conf
 .d/app.example.com.conf)
 
-Plan: 1 host; … to create, … to change, 0 to remove, … actions.
+Plan: 1 host; 38 to create, 21 to change, 0 to remove, 11 actions.
 ```
 
 ### Applying it
 
 `fettle apply` prints the same plan, asks before going on (`--yes` answers), and reports each
-resource as it is done. `firewalldService ssh` is not among the changes: firewalld's default zone
-let SSH in already, which the probe sees once firewalld runs.
+resource as it is done; the lines below are those reports. The run took 204 s and changed 67 of
+the 70 resources. The other three were found as declared once the packages were in: the
+`firewalldService`s for `ssh`, which the default zone lets in already, and for `cockpit`, which
+Fedora's zone does not open (it opens `mdns`, which was shut), and the directory
+`/var/lib/pgsql/backups`, which the `postgresql-server` package ships with the mode and owner the
+program asks for.
 
 ```
 web1  changed file /etc/cloud/cloud.cfg.d/99-fettle-hostname.cfg
 web1  changed lineInFile /etc/hosts "127.0.1.1 web1"
 web1  changed hostname web1
-web1  changed symlink /etc/localtime
-web1  changed package epel-release
+web1  changed timezone America/Montreal
+web1  changed package cronie
 web1  changed package git
 web1  changed package htop
-web1  changed package unzip
 web1  changed package vim-enhanced
+web1  changed service crond
 web1  changed command swapfile
 web1  changed command swapon: run
 web1  changed lineInFile /etc/fstab "/swapfile none swap defaults 0 0"
 web1  changed sysctl vm.swappiness
 web1  changed sysctl vm.vfs_cache_pressure
-web1  changed file /etc/sysctl.d/90-fettle.conf
 web1  changed package dnf-automatic
 web1  changed file /etc/dnf/automatic.conf
+web1  changed directory /etc/systemd/system/dnf-automatic.timer.d
 web1  changed file /etc/systemd/system/dnf-automatic.timer.d/fettle.conf
 web1  changed service dnf-automatic.timer
 web1  changed service dnf-automatic.timer: restart
@@ -1212,9 +1220,11 @@ web1  changed user deploy
 web1  changed file /etc/sudoers.d/90-deploy
 web1  changed file /etc/ssh/sshd_config.d/00-hardening.conf
 web1  changed service sshd: reload
+web1  changed package firewalld
 web1  changed service firewalld
 web1  changed firewalldService http
 web1  changed firewalldService https
+web1  changed firewalldService mdns
 web1  changed package fail2ban
 web1  changed package python3-systemd
 web1  changed file /etc/fail2ban/jail.d/sshd.local
@@ -1227,7 +1237,6 @@ web1  changed lineInFile /var/lib/pgsql/data/postgresql.conf "password_encryptio
 n = scram-sha-256"
 web1  changed service postgresql
 web1  changed service postgresql: reload
-web1  changed directory /var/lib/pgsql/backups
 web1  changed file /usr/local/bin/pg-backup
 web1  changed cron pg-backup
 web1  changed pgRole hello
@@ -1255,17 +1264,17 @@ web1  changed file /etc/letsencrypt/renewal-hooks/deploy/reload-nginx
 web1  changed service certbot-renew.timer
 web1  changed file /etc/nginx/conf.d/app.example.com.conf
 web1  changed service nginx: reload
-web1  [66/66]  changed …
-web1: done in … s. … changed, 0 failed, 0 unreachable.
+web1  [70/70]  changed 67
+web1: done in 204 s. 67 changed, 0 failed, 0 unreachable.
 ```
 
 ### The second plan
 
-Run again, the program finds nothing to do: every resource, the project's own kinds included,
-reads as in place.
+Run again, the program finds nothing to do: every one of the 70 resources, the project's own
+kinds included, reads as in place.
 
 ```
-web1 (rhel 10, amd64)
+web1 (fedora 44, amd64)
   no changes
 
 Plan: 1 host; 0 to create, 0 to change, 0 to remove, 0 actions.
@@ -1273,52 +1282,33 @@ Plan: 1 host; 0 to create, 0 to change, 0 to remove, 0 actions.
 
 ### What the machine does now
 
-The site answers over HTTPS with its Let's Encrypt certificate, and plain HTTP is redirected:
+The site answers over HTTPS, on HTTP/2:
 
 ```sh
 $ curl -sI https://app.example.com/
 HTTP/2 200
-server: nginx/…
-strict-transport-security: max-age=31536000
-x-content-type-options: nosniff
-
-$ curl -sI http://app.example.com/
-HTTP/1.1 301 Moved Permanently
-Location: https://app.example.com/
-
-$ curl -s https://app.example.com/
-Hello from web1: … visits so far.
 ```
 
-`fettle run` runs one command on the inventory's hosts; here the firewall, SELinux and the
-services:
+`fettle run` runs one command on the inventory's hosts. The firewall holds the three services the
+program let in and `dhcpv6-client`, and neither `cockpit` nor `mdns`:
 
 ```sh
-$ fettle run web1 --become -- \
-    sh -c 'firewall-cmd --list-services; getenforce; \
-    getsebool httpd_can_network_connect; for s in nginx postgresql hello \
-    fail2ban certbot-renew.timer dnf-automatic.timer; do \
-    echo "$s $(systemctl is-active $s)"; done'
+$ fettle run web1 --become -- firewall-cmd --list-services
 web1  exited with status 0
-  | cockpit dhcpv6-client http https ssh
-  | Enforcing
-  | httpd_can_network_connect --> on
-  | nginx active
-  | postgresql active
-  | hello active
-  | fail2ban active
-  | certbot-renew.timer active
-  | dnf-automatic.timer active
+  | dhcpv6-client http https ssh
 
 Run: 1 host; 1 succeeded, 0 failed, 0 unreachable.
 ```
 
 ## Tested on
 
-<!-- REPLACE: the releases and machines of the recorded runs. -->
+Fedora 44, a fresh install on a VPS: the run recorded above, with fettle at commit 40b858d. It
+changed 67 of 70 resources, none failed, and the second plan found no drift. Rocky Linux 10, an
+earlier run of this example: 49 resources changed, none failed, no drift on a second plan, the
+site served over HTTPS with SELinux enforcing.
 
 Written for RHEL 9 and 10, Rocky Linux and AlmaLinux 9 and 10, and Fedora 41 and later. fettle's
 own tests evaluate it for RHEL 9 and 10 and Fedora 41 and 44, and check every difference between
-them named on this page; the recorded runs are pending. Its release-dependent choices (EPEL,
+them named on this page; the other releases have not been run. Its release-dependent choices (EPEL,
 nginx's HTTP/2 line, dnf-automatic's reboot option, the swap file) are made from the release
 fact, so a later release of either family is placed by its number.
