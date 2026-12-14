@@ -106,21 +106,75 @@ applied, timed out or not run.
 Every resource is applied in order: probed again, changed, and probed once more to verify it.
 
 - **Order.** Each resource comes after what it needs — a path after its directory, a user after its
-  groups, a job after its user, an owner after its user and group, and whatever `after` and a
-  trigger name — and otherwise in the program's order. The plan lists the resources in the order
-  they run.
+  groups, a job after its user, an owner after its user and group, and whatever `after` names —
+  and otherwise in the program's order. A trigger orders nothing but its action. The plan lists the
+  resources in the order they run.
 - **Removals.** What is declared `present = false` is removed after everything else, in the reverse
   of that order: a user goes before its groups, a file before its directory, a service is stopped
-  before its package goes. Only a removed source of a trigger still goes before what it triggers.
+  before its package goes.
 - **Failures.** A resource that fails skips only what depends on it.
 - **Files.** A file's content travels on standard input to a temporary file beside the target, is
   checked by `validate` (in which `staged`, or `%s`, names the staged file) and moved into place, so a file that does
   not validate never replaces a working one.
-- **Triggers.** `on conf -> reload` asks for an action when `conf` changes. Before such a change,
-  the action is written to the host's pending record (`/var/lib/fettle/pending`, or
+- **Triggers.** `on conf -> reload` asks for an action when `conf` changes. As with an Ansible
+  handler, the trigger orders only the action: the service's own state (`running`, `enabled`)
+  applies where the order puts it, and the reload runs once, right after the last of its sources,
+  and only if one of them changed. The plan shows the action on its own line at that place. Before
+  such a change, the action is written to the host's pending record (`/var/lib/fettle/pending`, or
   `~/.local/state/fettle/pending` for a non-root login) and cleared once the action has run, so an
-  action a failed run left behind runs on the next one. A restart asked for in the same run as a
-  reload or a start does both.
+  action a failed run left behind runs on the next one; an action whose source failed is skipped
+  and stays pending. A restart asked for in the same run as a reload or a start does both, after
+  the sources of all of them.
+
+### Triggers and order
+
+A trigger lets a service start early and reload late. On RHEL, where installing nginx does not
+start it, nginx must be running before `certbot --webroot` asks it to serve the challenge, and
+must reload once the site's configuration, written after the certificate, changes:
+
+```
+role site()
+  // `server()` installs nginx and starts it.
+  server()
+  val root = "/usr/share/nginx/html"
+  val cert = command "cert"
+    run = cmd"certbot certonly --webroot -w $root -d a.example.com"
+    creates = "/etc/letsencrypt/live/a.example.com/fullchain.pem"
+  val conf = file "/etc/nginx/conf.d/a.conf"
+    content = "server {}\n"
+    after cert
+  service "nginx"
+    running = true
+    on conf -> reload
+```
+
+The service is declared first, by `server()`, so the plan lists its start there, before the
+certificate's command; the reload comes last, on its own line after the file's,
+`> service nginx  reload (file /etc/nginx/conf.d/a.conf)`.
+
+A source of `on` may also be a value the role binds later, in the resource's block or a block
+around it, so the service can carry its trigger where it is declared:
+
+```
+role site()
+  service "nginx"
+    running = true
+    on conf -> reload
+  val conf = file "/etc/nginx/conf.d/a.conf"
+    content = "server {}\n"
+```
+
+A name bound in another role, or only inside a later `if` or `for` block, is an unknown name
+(E0201). Since a trigger is no ordering, it is never part of an ordering cycle: `after nginx` on
+the certificate, where `nginx` is the service the configuration reloads, is fine. A resource that
+names itself in its own trigger is an error (E0405). `fettle graph` lists no edge for a trigger,
+and its `triggers:` line says where the action runs when that is not its resource, here for a
+configuration declared after its service:
+
+```
+triggers:
+  file /etc/app.conf -> service app reload; runs after `file /etc/app.conf`
+```
 
 ### Parallel hosts
 
