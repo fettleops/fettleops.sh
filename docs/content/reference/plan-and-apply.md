@@ -183,6 +183,13 @@ A host's packages are probed in one command, and those next to each other instal
 transaction; the package index is refreshed at most once a run. Packages come after every
 `aptRepository`, and a changed repository refreshes the index itself.
 
+When another process holds the package manager's lock, as unattended-upgrades does for minutes
+on a freshly booted Ubuntu, each install, removal and index refresh waits for it for half the
+resource's `timeout`: five minutes by default, 15 minutes with `timeout = 30m`. A lock still held
+then fails the resource with the manager's own message. apt waits through
+`-o DPkg::Lock::Timeout` (apt 1.9.11 and later: Debian 11, Ubuntu 20.04), apk through `--wait`,
+and dnf waits for its own lock. `--host-timeout` bounds the whole host, the wait included.
+
 ### command
 
 A `command` runs only when every guard it has says so:
