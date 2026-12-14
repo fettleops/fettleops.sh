@@ -170,7 +170,7 @@ refuses them (exit status 2).
 | `blockInFile` | path and name | `name` (required), `block` (needed unless `present = false`), `comment` (`"#"`), `commentEnd`, one of `insertAfter`, `insertBefore` and `atStart`, `validate`, `present` | POSIX shell and `awk` |
 | `user` | name | `present`, `uid`, `group`, `groups` (exclusive), `shell`, `home`, `system`, `authorizedKeys` (exclusive), `password` (a crypt hash, string or secret) | shadow utilities or busybox |
 | `group` | name | `present`, `gid`, `system` | shadow utilities or busybox |
-| `command` | name | `run` (required), `creates`, `unless`, `onlyIf`, `always`; action `run` | POSIX shell |
+| `command` | name | `run` (required), `creates`, `removes`, `unless`, `onlyIf`, `always`, `okStatus` (`[0]`), `failIfOutputHas`; action `run` | POSIX shell |
 | `download` | path | `url`, `sha256` (both required), `owner`, `group`, `mode` | `curl` or `wget` |
 | `archive` | path (the kept archive) | `url` or `source`, `sha256`, `into` (both required), `creates`, `owner`, `group`, `stripComponents` (`0`) | `tar` with `gzip`, `xzcat` or `bzip2`, or `unzip`; `curl` or `wget` for a `url` |
 | `package` | name | `present`, `version` (exact or `latest`), `refresh` (index age, `1h`) | apt (Debian, Ubuntu), dnf (RHEL family, Fedora), apk (Alpine) |
@@ -182,6 +182,41 @@ refuses them (exit status 2).
 A host's packages are probed in one command, and those next to each other install in one
 transaction; the package index is refreshed at most once a run. Packages come after every
 `aptRepository`, and a changed repository refreshes the index itself.
+
+### command
+
+A `command` runs only when every guard it has says so:
+
+| Guard | The command runs while |
+|---|---|
+| `creates = "/path"` | the path is missing |
+| `removes = "/path"` | the path exists |
+| `unless = cmd(…)` | that command fails |
+| `onlyIf = cmd(…)` | that command succeeds |
+
+A path counts as existing when anything is at it, a dangling symbolic link included. The guards
+run in the plan's probe, so `fettle plan` shows `> command name` with the reason (`/var/old
+exists`) only when the command will run. A command with no guard needs `always = true`, which runs
+it on every apply, or a trigger (`on conf -> run`), and `fettle check` refuses one with neither
+(E0222). A triggered command still checks its guards first.
+
+A command succeeds when it exits with a status `okStatus` lists, `[0]` when not given; 0 is not
+implied, so list it. With `failIfOutputHas`, it also fails when that text, matched exactly, is in
+its standard output or its standard error, whatever its status:
+
+```fettle
+command "import queue"
+  run = cmd("/usr/local/bin/importer", "/var/spool/app/queue")
+  removes = "/var/spool/app/queue"
+  okStatus = [0, 1]
+  failIfOutputHas = "ERROR"
+```
+
+The report of a failure names the rule (`exited with status 2, which okStatus = [0, 1] does not
+accept`, or `its output holds ERROR`) with the last lines of standard error, or the lines holding
+the text. A command that handles a secret shows none of its output. A status outside 0 to 255 or an
+empty list is E0293 and an empty `failIfOutputHas` E0294, at `fettle check` when written out and at
+plan when computed. `unless` and `onlyIf` take neither: their status is their answer.
 
 ### directory with a source
 

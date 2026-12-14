@@ -141,6 +141,9 @@ server {
 | Ansible Vault | a `.vault` file and `secret.vault(file, name)` ([secrets in a vault](/reference/vault/)) |
 | inventory | `group` and `host` declarations, with `connect` settings ([reaching a host](/reference/reaching-a-host/)) |
 | `become: true` | `become = Sudo` (or `SudoPassword`, `Doas`) on a `connect`, group or host |
+| `command`/`shell` with `creates:`, `removes:` | `command "name"` with `run = cmd(…)` or `sh"…"`, and `creates`, `removes`, `unless` or `onlyIf` ([command](/reference/plan-and-apply/#command)) |
+| `failed_when: result.rc not in [0, 1]` | `okStatus = [0, 1]` on the `command` |
+| `failed_when: "'ERROR' in result.stdout"` | `failIfOutputHas = "ERROR"` on the `command` (standard output or standard error) |
 | `ansible-playbook --check --diff` | `fettle plan` |
 | `ansible-playbook` | `fettle apply` |
 | `ansible web -m command -a …` | `fettle run web -- …` |
