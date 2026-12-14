@@ -148,3 +148,7 @@ server {
 | `ansible-playbook` | `fettle apply` |
 | `ansible web -m command -a …` | `fettle run web -- …` |
 | `serial`, `max_fail_percentage` | `rollout = Batches(size = …, maxFailures = …)` and `--max-failures`, a count of hosts rather than a percentage |
+| `apt: upgrade=yes` (or `safe`), `dnf: name='*' state=latest` | `upgrade "safe"` ([upgrade](/reference/plan-and-apply/#upgrade)) |
+| `apt: upgrade=dist` (or `full`) | `upgrade "full"` |
+| `apt: update_cache=yes cache_valid_time=3600` | `refresh = 1h` on a `package` or an `upgrade` (the default) |
+| `reboot_required` from `/var/run/reboot-required` | a `note:` line at the end of `fettle apply`; fettle never reboots |
