@@ -198,7 +198,9 @@ A path counts as existing when anything is at it, a dangling symbolic link inclu
 run in the plan's probe, so `fettle plan` shows `> command name` with the reason (`/var/old
 exists`) only when the command will run. A command with no guard needs `always = true`, which runs
 it on every apply, or a trigger (`on conf -> run`), and `fettle check` refuses one with neither
-(E0222). A triggered command still checks its guards first.
+(E0222). A triggered command still checks its guards first. A guard whose program is not on the
+host yet, while a `package`, `command` or `archive` before it is still to apply, plans as
+`> command name (pg_isready is not installed yet)` and is run again at apply, once that has run.
 
 A command succeeds when it exits with a status `okStatus` lists, `[0]` when not given; 0 is not
 implied, so list it. With `failIfOutputHas`, it also fails when that text, matched exactly, is in
@@ -336,7 +338,10 @@ added at the end. `replaces` is a POSIX extended regular expression for the line
 place of, matched against whole lines by the host's `awk`: the first match becomes the line and the
 others are removed. `present = false` removes every line that is the line (or matches the pattern).
 The changed file is staged, checked by `validate`, and moved into place. A `lineInFile` never creates
-or removes its file.
+or removes its file. A file that is not there yet is waited for when something applied before the
+line may still make it, such as a `package` declared above it that the plan will install: the line
+plans as `1 line added (no such file yet)` and is probed again at apply. With nothing before it to
+make the file, the line cannot be planned.
 
 ### blockInFile
 

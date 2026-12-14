@@ -261,9 +261,13 @@ The firewall as two kinds. `ufwAllow "443/tcp"` is one rule; `ufwStatus "active"
 switched on. A `match` on a string with a last arm that `fail`s stops the plan with that message
 for a title the kind does not know, before anything has run.
 
-`ufwStatus` probes with `sh"…"`, a shell script, because it pipes `ufw status` through `sed` to
-keep only the state's word; `ok` and `show` then read that word as the `sysctl` and `hostname`
-kinds read theirs. It also declares an action, `reload`. An action is a command a kind offers that runs
+`ufwStatus` probes with `cmd"ufw status"` and reads the state's word from its `Status:` line in
+fettle, with the function `ufwState`, rather than piping `ufw` through `sed`: a pipe exits with
+its last program's status, so on a host without ufw it would report an empty state, where `ufw`
+run directly fails as a missing program. That failure is what lets a fresh host converge in one
+run. While the `package "ufw"` declared before them is still to be installed, the plan shows each
+ufw resource as `(ufw is not installed yet)` and probes it again once the package is in. It also
+declares an action, `reload`. An action is a command a kind offers that runs
 only when a trigger fires it, as a service's `reload` does: the firewall role fires it when ufw's
 default policy changes.
 
@@ -286,24 +290,33 @@ kind ufwAllow(rule: string)
   apply = cmd"ufw allow $rule"
   show = "allow $rule"
 
-/* The firewall's state, `active` or `inactive`: the word after `Status:` on
-   the first line of `ufw status`, which the probe keeps and nothing else, so
-   the plan shows it as found and as wanted. `--force` answers ufw's "may
-   disrupt existing ssh connections" question, which fettle has no terminal
-   to answer; the role makes sure the SSH rule is in place first. Any other
-   title stops the plan with the message, before anything runs. `reload` is
-   an action: it runs only when a trigger fires it, as a service's `reload`
-   does.
+/* The firewall's state, `active` or `inactive`, as `ufw status` reports it
+   on its `Status:` line.
+   */
+private ufwState(report: string) -> string = report.split("\n")
+  .filter(l -> l.startsWith("Status: "))
+  .mkString("")
+  .replace("Status: ", "")
+
+/* The firewall switched on or off, the plan showing its state as found and
+   as wanted. The probe runs `ufw` itself, with no pipe, so on a host without
+   ufw yet it fails as a missing program: the plan then waits for the
+   `package "ufw"` before it, probing again once that is installed. `--force`
+   answers ufw's "may disrupt existing ssh connections" question, which
+   fettle has no terminal to answer; the role makes sure the SSH rule is in
+   place first. Any other title stops the plan with the message, before
+   anything runs. `reload` is an action: it runs only when a trigger fires
+   it, as a service's `reload` does.
    */
 kind ufwStatus(state: string)
-  probe = sh"ufw status | sed -n 's/^Status: //p'"
-  ok = probe.stdout.trim() == state
+  probe = cmd"ufw status"
+  ok = ufwState(probe.stdout) == state
   apply = match state
     "active" -> cmd"ufw --force enable"
     "inactive" -> cmd"ufw disable"
     other -> fail "ufw's status is `active` or `inactive`, not `$other`"
   action reload = cmd"ufw reload"
-  show = "${probe.stdout.trim()} -> $state"
+  show = "${ufwState(probe.stdout)} -> $state"
 ```
 
 ### kinds/postgres.fettle
