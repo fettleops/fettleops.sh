@@ -80,6 +80,12 @@ Host keys are strict, against `~/.ssh/known_hosts` (or the configuration's `User
 `--accept-new`, or `StrictHostKeyChecking accept-new` in the configuration, records a new host's key
 during a run and still refuses a changed one.
 
+A host with several keys shows the one of the first type the client asks for. As `ssh` does,
+fettle asks first for the types the file records for the host, so a host you reached with `ssh`,
+which recorded its Ed25519 key, is checked by that key and needs no `fettle trust`. For a host the
+file does not list, fettle asks for Ed25519, then ECDSA, then RSA, so `fettle trust` and
+`--accept-new` record the key `ssh` would.
+
 ## Logging in
 
 The SSH agent is tried first (unless `IdentitiesOnly yes`), then the inventory's `key`, then the

@@ -98,7 +98,8 @@ before, record its key first:
 fettle trust web1
 ```
 
-It shows the key's fingerprint and records it once you confirm.
+It shows the key's fingerprint and records it once you confirm. A host you have already reached
+with `ssh` is in the file, and fettle checks the key `ssh` recorded, so it needs no `fettle trust`.
 
 ## Plan
 

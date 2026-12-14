@@ -63,6 +63,8 @@ against a machine of your own:
    fettle apply web1
    ```
 
+   `fettle trust` shows the key's fingerprint and records it once you confirm; skip it if you
+   have already reached the server with `ssh`, which recorded the key fettle checks.
    `plan` and `apply` ask for the vault's passphrase (or take `--vault-password-file`). `check`
    reads no machine: it type-checks every file and template, so a typo in a role or a template
    fails here, not halfway through a run.
