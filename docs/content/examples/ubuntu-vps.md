@@ -1268,10 +1268,8 @@ onfig.d/00-hardening.conf)
   ~ ufwStatus active                                inactive -> active
   + package fail2ban                                install 1.0.2-3ubuntu0.1
   + file /etc/fail2ban/jail.d/sshd.local            9 lines (its directory /etc/
-fail2ban/jail.d is to be made by `hostname web1` or `package unzip` or `command 
-swapfile` or `sysctl vm.swappiness` or `sysctl vm.vfs_cache_pressure` or `ufwAll
-ow OpenSSH` or `ufwAllow 80/tcp` or `ufwAllow 443/tcp` or `ufwStatus active` or 
-`package fail2ban`)
+fail2ban/jail.d is to be made by `package unzip` or `command swapfile` or `packa
+ge fail2ban`)
   ~ service fail2ban                                start, enable (not installed
  yet)
   > service fail2ban                                reload (file /etc/fail2ban/j
@@ -1311,29 +1309,22 @@ system/hello.service)
   > command certbot-app.example.com                 /etc/letsencrypt/live/app.ex
 ample.com/fullchain.pem does not exist
   + file /etc/letsencrypt/renewal-hooks/deploy/reload-nginx  2 lines (its direct
-ory /etc/letsencrypt/renewal-hooks/deploy is to be made by `hostname web1` or `p
-ackage unzip` or `command swapfile` or `sysctl vm.swappiness` or `sysctl vm.vfs_
-cache_pressure` or `ufwAllow OpenSSH` or `ufwAllow 80/tcp` or `ufwAllow 443/tcp`
- or `ufwStatus active` or `package fail2ban` or `package postgresql` or `package
- python3-psycopg2` or `package gunicorn` or `pgRole hello` or `pgDatabase hello`
- or `package nginx` or `package certbot` or `command certbot-app.example.com`)
+ory /etc/letsencrypt/renewal-hooks/deploy is to be made by `package unzip` or `c
+ommand swapfile` or `package fail2ban` or `package postgresql` or `package pytho
+n3-psycopg2` or `package gunicorn` or `package nginx` or `package certbot` or `c
+ommand certbot-app.example.com`)
   ~ service certbot.timer                           start, enable (not installed
  yet)
   + file /etc/nginx/sites-available/app.example.com  46 lines (its directory /et
-c/nginx/sites-available is to be made by `hostname web1` or `package unzip` or `
-command swapfile` or `sysctl vm.swappiness` or `sysctl vm.vfs_cache_pressure` or
- `ufwAllow OpenSSH` or `ufwAllow 80/tcp` or `ufwAllow 443/tcp` or `ufwStatus act
-ive` or `package fail2ban` or `package postgresql` or `package python3-psycopg2`
- or `package gunicorn` or `pgRole hello` or `pgDatabase hello` or `package nginx
-` or `package certbot` or `command certbot-app.example.com`)
+c/nginx/sites-available is to be made by `package unzip` or `command swapfile` o
+r `package fail2ban` or `package postgresql` or `package python3-psycopg2` or `p
+ackage gunicorn` or `package nginx` or `package certbot` or `command certbot-app
+.example.com`)
   + symlink /etc/nginx/sites-enabled/app.example.com  -> /etc/nginx/sites-availa
-ble/app.example.com (its directory /etc/nginx/sites-enabled is to be made by `ho
-stname web1` or `package unzip` or `command swapfile` or `sysctl vm.swappiness` 
-or `sysctl vm.vfs_cache_pressure` or `ufwAllow OpenSSH` or `ufwAllow 80/tcp` or 
-`ufwAllow 443/tcp` or `ufwStatus active` or `package fail2ban` or `package postg
-resql` or `package python3-psycopg2` or `package gunicorn` or `pgRole hello` or 
-`pgDatabase hello` or `package nginx` or `package certbot` or `command certbot-a
-pp.example.com`)
+ble/app.example.com (its directory /etc/nginx/sites-enabled is to be made by `pa
+ckage unzip` or `command swapfile` or `package fail2ban` or `package postgresql`
+ or `package python3-psycopg2` or `package gunicorn` or `package nginx` or `pack
+age certbot` or `command certbot-app.example.com`)
   ~ service nginx                                   start, enable (not installed
  yet)
   > service nginx                                   reload (file /etc/nginx/site
@@ -1346,8 +1337,9 @@ The project's own kinds plan like the built-in ones: `sysctl` shows the value it
 it will set, `ufwStatus` that the firewall is off. The env file's content is `(secret)`, never a
 diff, and its change fires `pgRole`'s own action `setPassword`. A file whose directory is not on
 the machine yet, such as `/etc/nginx/sites-available`, is planned with the resources before it
-that may make that directory: packages, commands and the project's own kinds, whose commands
-fettle cannot see into. Just before making the file, apply checks the directory is there. The
+that may make that directory: packages and commands, whose commands fettle cannot see into. A
+project's own kind counts only when it names the directories it makes with `makes`, and none of
+this project's kinds makes one. Just before making the file, apply checks the directory is there. The
 stock nginx site is not in the plan because nginx is not installed yet: fettle probes again as it
 goes, so the link nginx's package makes is removed in the same run (below).
 
