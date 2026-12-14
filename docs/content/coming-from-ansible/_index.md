@@ -87,7 +87,7 @@ apply web as h -> nginxSite(h.vars.domain, port = h.vars.port)
 role nginxSite(domain: string, port: int)
   package "nginx"
 
-  val conf = file "/etc/nginx/conf.d/${domain}.conf"
+  val conf = file "/etc/nginx/conf.d/$domain.conf"
     content = render("site.conf.tmpl", domain = domain, port = port)
     mode = 0o644
 
@@ -102,8 +102,8 @@ role nginxSite(domain: string, port: int)
 ```fettle-template-nginx
 @params(domain: string, port: int)
 server {
-  listen ${port};
-  server_name ${domain};
+  listen $port;
+  server_name $domain;
   root /srv/www;
 }
 ```

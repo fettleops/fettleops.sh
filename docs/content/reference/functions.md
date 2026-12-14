@@ -20,13 +20,13 @@ role app(a: App, env: {string: string})
   val root = pathJoin("/srv", name, "current")
   val settings = env.merge({ "PORT": a.port.toString() })
 
-  file "/etc/${name}/config.yaml"
+  file "/etc/$name/config.yaml"
     content = a.toYaml()
 
-  file "/etc/${name}/env.json"
+  file "/etc/$name/env.json"
     content = settings.toPrettyJson()
 
-  file "/etc/${name}/tags"
+  file "/etc/$name/tags"
     content = a.tags.unique().sort().mkString(",") + "\n"
 
   directory root.dirname()

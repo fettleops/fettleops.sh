@@ -1,7 +1,7 @@
 {
   "name": "fettle template (nginx)",
   "scopeName": "text.fettle-template.nginx",
-  "comment": "A fettle template of an nginx configuration: the template's own syntax first (as fettle-template reads it), nginx for the text. The `${ }` of an interpolation is coloured as a keyword, as Jinja's `{{ }}` is on these pages, so the two read alike side by side. Self-contained: juicer resolves no include of another grammar until it takes highlighter's GrammarRegistry, after which this file becomes includes of text.fettle-template and source.nginx.",
+  "comment": "A fettle template of an nginx configuration: the template's own syntax first (as fettle-template reads it), nginx for the text. The `${ }` of an interpolation and the `$` of a `$name` are coloured as a keyword, as Jinja's `{{ }}` is on these pages, so the two read alike side by side; in `$$host` the `$$` is an escape and `host` nginx's variable. Self-contained: juicer resolves no include of another grammar until it takes highlighter's GrammarRegistry, after which this file becomes includes of text.fettle-template and source.nginx.",
   "patterns": [
     { "include": "#params" },
     { "include": "#directive" },
@@ -9,6 +9,8 @@
     { "include": "#comment" },
     { "include": "#atEscape" },
     { "include": "#dollarEscape" },
+    { "include": "#dollarName" },
+    { "include": "#strayDollar" },
     { "include": "#hole" },
     { "include": "#nginx" }
   ],
@@ -52,8 +54,27 @@
       "match": "^\\s*@@"
     },
     "dollarEscape": {
-      "name": "constant.character.escape.dollar.fettle-template",
-      "match": "\\$\\$\\{"
+      "patterns": [
+        {
+          "match": "(\\$\\$)([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "constant.character.escape.dollar.fettle-template" },
+            "2": { "name": "variable.other.nginx" }
+          }
+        },
+        { "name": "constant.character.escape.dollar.fettle-template", "match": "\\$\\$" }
+      ]
+    },
+    "dollarName": {
+      "match": "(\\$)([\\p{L}_][\\p{L}\\p{N}_]*)",
+      "captures": {
+        "1": { "name": "keyword.control.delimiter.begin.fettle-template" },
+        "2": { "name": "variable.other.fettle" }
+      }
+    },
+    "strayDollar": {
+      "name": "invalid.illegal.dollar.fettle-template",
+      "match": "\\$(?!\\{)"
     },
     "hole": {
       "begin": "\\$\\{",

@@ -40,8 +40,8 @@ apply web -> nginx("example.com")
 role nginx(domain: string)
   package "nginx"
 
-  val conf = file "/etc/nginx/conf.d/${domain}.conf"
-    content = "server {\n  server_name ${domain};\n  root /srv/www;\n}\n"
+  val conf = file "/etc/nginx/conf.d/$domain.conf"
+    content = "server {\n  server_name $domain;\n  root /srv/www;\n}\n"
 
   service "nginx"
     running = true
