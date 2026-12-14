@@ -237,7 +237,7 @@ refuses them (exit status 2).
 | `aptRepository` | name | `uris`, `suites`, `components`, `architectures`, `key` (URL), `keySha256`, `present` | apt (a deb822 `.sources` file and its key) |
 | `rpmRepository` | id | `description` (the id), `baseurl`, `metalink` or `mirrorlist` (one needed), `enabled` (`true`), `gpgcheck` (`true`), `repoGpgcheck` (`false`), `key` (URL), `keySha256`, `present` | dnf (a `.repo` file in `/etc/yum.repos.d` and its key, imported with `rpm --import`) |
 | `cron` | name | `schedule`, `command` (both needed unless `present = false`), `user` (`root`), `environment` (`{string: string}`), `present` | a file in `/etc/cron.d` (Vixie cron, cronie), or the user's crontab (BusyBox crond) |
-| `gitCheckout` | path | `repo`, `revision` (a full commit SHA-1; both required), `owner`, `group`, `depth`, `present` | `git` |
+| `gitCheckout` | path | `repo` (required); one of `revision` (a full commit SHA-1), `branch` or `tag`; `update` (`true`), `owner`, `group`, `depth`, `present` | `git` |
 | `waitFor` | `port <n>`, an `http://` or `https://` URL, or an absolute path | `address` (a port's host, `127.0.0.1`), `status` (a URL's, any 2xx), `contains`; `timeout` is `5m`, `delay` `1s` | `bash`, `/proc/net/tcp` or `nc` for a port; `curl` or `wget` for a URL |
 | `sysctl` | key (`net.ipv4.ip_forward`) | `value` (needed unless `present = false`), `present` | `/proc/sys` and a drop-in in `/etc/sysctl.d` |
 | `hostname` | the host name | none | `hostnamectl` (systemd), else `/etc/hostname` and `hostname` |
@@ -587,7 +587,7 @@ itself or to other files in it.
 
 ### gitCheckout
 
-A `gitCheckout` is a git working tree pinned to one commit:
+A `gitCheckout` is a git working tree at one commit, pinned or followed:
 
 ```fettle
 package "git"
@@ -599,9 +599,40 @@ gitCheckout "/srv/app"
   depth = 1
 ```
 
-`revision` is the commit's full 40-digit SHA-1, never a branch or a tag, so every run checks out the
-same tree; anything else is `E0265` at `fettle check`. The plan shows a move as
-`revision <old> -> <new>`. fettle never discards work in a checkout: changed tracked files, or
+`revision` is the commit's full 40-digit SHA-1, so every run checks out the same tree; anything
+else is `E0265` at `fettle check`. To follow a branch, write `branch` instead; a tag, `tag`.
+Exactly one of the three is set (`E0245` for none, `E0440` for two), and a name git would not take
+is `E0441`:
+
+```fettle
+val app = gitCheckout "/srv/app"
+  repo = "https://github.com/example/app.git"
+  branch = "main"
+  owner = "app"
+
+service "app"
+  on app -> restart
+```
+
+The plan reads the branch or tag on the host, with `git ls-remote` run as the account git runs as,
+so the host's network and deploy key answer it, and shows the commit it names (an annotated tag
+peeled to its commit):
+
+```text
+ ~ gitCheckout /srv/app revision 9fceb02d0ae5 -> 4f2a8c1e7b3d (branch main)
+ > service app restart (gitCheckout /srv/app)
+```
+
+The apply checks out that commit, never a newer one pushed after the plan read it; the next run
+moves to that. A move is a change, so the checkout's triggers fire, and with the branch where it
+was a second plan shows no change. A branch or tag the repository does not hold (one deleted
+upstream), or a repository that cannot be read, cannot be planned, and the checkout stays as it
+is. `update = false`, Ansible's `update: no`, makes a missing checkout and then leaves it at its
+commit: the repository is not read again, and the checkout's files are its own; only `owner` and
+`group` are still kept.
+
+The plan shows a move as `revision <old> -> <new>`. fettle never discards work in a checkout:
+changed tracked files, or
 commits on HEAD that no remote-tracking ref, tag or fettle's record holds, cannot be planned. git
 never prompts: a private repository uses the owner's own SSH key and `known_hosts`, and fettle
 forwards no agent.
