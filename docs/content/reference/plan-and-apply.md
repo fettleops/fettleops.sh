@@ -234,6 +234,7 @@ refuses them (exit status 2).
 | `upgrade` | mode: `safe` or `full` | `refresh` (index age, `1h`); `timeout` is `1h` | apt, dnf, apk, as for `package` |
 | `service` | name | `running`, `enabled`; actions `start`, `stop`, `restart`, `reload` | systemd, OpenRC |
 | `aptRepository` | name | `uris`, `suites`, `components`, `architectures`, `key` (URL), `keySha256`, `present` | apt (a deb822 `.sources` file and its key) |
+| `rpmRepository` | id | `description` (the id), `baseurl`, `metalink` or `mirrorlist` (one needed), `enabled` (`true`), `gpgcheck` (`true`), `repoGpgcheck` (`false`), `key` (URL), `keySha256`, `present` | dnf (a `.repo` file in `/etc/yum.repos.d` and its key, imported with `rpm --import`) |
 | `cron` | name | `schedule`, `command` (both needed unless `present = false`), `user` (`root`), `environment` (`{string: string}`), `present` | a file in `/etc/cron.d` (Vixie cron, cronie), or the user's crontab (BusyBox crond) |
 | `gitCheckout` | path | `repo`, `revision` (a full commit SHA-1; both required), `owner`, `group`, `depth`, `present` | `git` |
 | `waitFor` | `port <n>`, an `http://` or `https://` URL, or an absolute path | `address` (a port's host, `127.0.0.1`), `status` (a URL's, any 2xx), `contains`; `timeout` is `5m`, `delay` `1s` | `bash`, `/proc/net/tcp` or `nc` for a port; `curl` or `wget` for a URL |
@@ -248,15 +249,15 @@ Every kind also takes `timeout` (`10m`), `retries` (`0`) and `delay` (`5s`); see
 
 A host's packages are probed in one command, and those next to each other install in one
 transaction; the package index is refreshed at most once a run. Packages come after every
-`aptRepository`, and a changed repository refreshes the index itself.
+`aptRepository` and `rpmRepository`, and a changed apt repository refreshes the index itself.
 
 A package the host's repositories do not hold cannot be planned: `package "epel-release"` on a
 Fedora host is `x`, with ``there is no package `epel-release` in the host's repositories``. So is
 `version = "latest"` of such a package, an exact `version` they do not hold (``there is no version
 `2.6.0` of package `caddy` ...``; dnf takes a version without its release), and an apt virtual
 package, which no version installs. The exception is a package something earlier in the order may
-still add: an `aptRepository`, another `package` (installing `epel-release` adds EPEL), a
-`command`, or a `file`, `download`, `lineInFile` or `blockInFile` under `/etc/apt/`,
+still add: an `aptRepository` or `rpmRepository`, another `package` (installing `epel-release`
+adds EPEL), a `command`, or a `file`, `download`, `lineInFile` or `blockInFile` under `/etc/apt/`,
 `/etc/yum.repos.d/` or `/etc/apk/repositories`. While one of those is still to apply, the package
 plans as `install (not in the repositories yet)`; the apply installs it in its own transaction
 after them and probes it again first, and a package still missing then fails with the same
@@ -275,6 +276,81 @@ then fails the resource with the manager's own message. apt waits through
 `-o DPkg::Lock::Timeout` (apt 1.9.11 and later: Debian 11, Ubuntu 20.04), apk through `--wait`,
 and dnf waits for its own lock. An `upgrade` waits for half its own `timeout`, 30 minutes by
 default. `--host-timeout` bounds the whole host, the wait included.
+
+### aptRepository and rpmRepository
+
+A vendor's repository is an `aptRepository` on Debian and Ubuntu and an `rpmRepository` on the
+RHEL family and Fedora. Each names its signing key by URL and pins it by SHA-256; the host
+fetches the key and refuses it unless it matches, before anything is written. A repository of
+the other family cannot be planned, and the error names the host's manager, so a program for
+both declares each under a test of `host.distro`:
+
+```fettle
+if host.distro is Rhel(_)
+  rpmRepository "docker-ce"
+    description = "Docker CE Stable"
+    baseurl =
+      "https://download.docker.com/linux/rhel/$$releasever/$$basearch/stable"
+    key = "https://download.docker.com/linux/rhel/gpg"
+    keySha256 =
+      "e6c650e0700b1bf4868b693b30761b926844befc8a0acb7ac0dd9b1faf1b7423"
+  package "docker-ce"
+```
+
+On a Rocky host the plan shows `+ rpmRepository docker-ce` with its URL as dnf reads it,
+`https://download.docker.com/linux/rhel/$releasever/$basearch/stable`, and `+ package docker-ce`
+as `install (not in the repositories yet)`; on a Debian host neither is declared.
+
+An `rpmRepository`'s title is the repository id: its file is `/etc/yum.repos.d/<id>.repo`, its
+section `[<id>]`.
+
+| Field | Default | In the `.repo` file |
+|---|---|---|
+| `description` | the id | `name=`, one line |
+| `baseurl` | | `baseurl=`, one URL |
+| `metalink` | | `metalink=` |
+| `mirrorlist` | | `mirrorlist=` |
+| `enabled` | `true` | `enabled=1` or `0` |
+| `gpgcheck` | `true` | `gpgcheck=1` or `0`: packages are signed |
+| `repoGpgcheck` | `false` | `repo_gpgcheck=1` or `0`: the metadata is signed |
+| `key`, `keySha256` | | `gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-<id>` |
+| `present` | `true` | `false` removes the file and the key file |
+
+One of `baseurl`, `metalink` and `mirrorlist` is needed, and not both `metalink` and
+`mirrorlist`; each is an `https://`, `http://`, `ftp://` or `file:///` URL. The file is written
+whole, so a line edited by hand shows in the plan as a diff and is put back.
+
+**dnf's variables are written with `$$`.** `$releasever`, `$basearch` and the others are dnf's,
+expanded on each host; in a fettle string `$name` is fettle's, and `$$` is a literal `$`. So
+`$$releasever` reaches the file as `$releasever`. Written alone, `$releasever` is `E0201` at
+`fettle check`:
+
+```
+error[E0201]: there is no value `releasever`
+ --> main.fettle:3:45
+  |
+3 |     baseurl = "https://repo.example.com/el/$releasever/$$basearch"
+  |                                             ^^^^^^^^^^ unknown name
+  |
+help: dnf's variable is written `$$releasever`, leaving `$releasever` to dnf
+```
+
+**The key.** It is kept as `/etc/pki/rpm-gpg/RPM-GPG-KEY-<id>` and imported with `rpm --import`
+whenever the repository is written, so dnf trusts it before it first reads the repository, and
+the plan says when it changes, with the first 12 digits of each hash (`key <old> -> <new>`). It
+must be ASCII-armored (`-----BEGIN PGP PUBLIC KEY BLOCK-----`), as rpm imports no other kind. A
+`file:///` URL serves a host that cannot reach the vendor: put the key there with a `file`
+first. A repository that checks no signatures (`gpgcheck = false`, `repoGpgcheck` off) needs no
+key; one that checks either needs one.
+
+**No refresh.** dnf reads a new repository's metadata, and a changed one's, the next time it
+runs, so nothing is refreshed: a package only the repository holds plans as `install (not in the
+repositories yet)` and installs in the same apply.
+
+**Removing.** `present = false` removes the `.repo` file and the key file. The key stays in rpm's
+database, since another repository or an installed package may be checked against it; remove it
+with a `command` running `rpm -e gpg-pubkey-<keyid>` when nothing needs it. Module streams
+(`dnf module`) are not managed.
 
 ### upgrade
 
