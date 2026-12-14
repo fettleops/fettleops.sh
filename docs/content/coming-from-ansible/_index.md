@@ -139,6 +139,10 @@ server {
 | vars, `group_vars`, `host_vars` | a group's variable type (`group web: WebVars`), the group's defaults and each host's values; a role's parameters |
 | Jinja template | a `.tmpl` file with `@params(…)`, rendered by `render(…)` |
 | Jinja filters | methods of the value: `s.toLower()`, `xs.mkString(",")`, `x.toYaml()` ([built-in functions](/reference/functions/)) |
+| `regex_replace('^v', '')` on `version` | `version.replaceAll(re"^v", "")`; `'\\1'` references are a function of the groups: `v.replaceAll(re"(\d+)\.(\d+)", (a, b) -> "$b.$a")` ([regular expressions](/reference/functions/#regular-expressions)) |
+| `regex_search('v(\\d+)', '\\1')` on `version` | `version.groups(re"v(\d+)")`, a `string?`; with several groups a tuple, taken apart with `match`; the whole match is `version.find(re"v\d+")` |
+| `regex_findall('\\d+')` on `out` | `out.findAll(re"\d+")`, a `[string]` |
+| `name is search('^web')`, `name is match('web')` | `name.matches(re"^web")`: a pattern matches anywhere unless anchored, so Jinja's `match` is a pattern beginning with `^` |
 | Ansible Vault | a `.vault` file and `secret.vault(file, name)` ([secrets in a vault](/reference/vault/)) |
 | inventory | `group` and `host` declarations, with `connect` settings ([reaching a host](/reference/reaching-a-host/)) |
 | `become: true` | `become = Sudo` (or `SudoPassword`, `Doas`) on a `connect`, group or host |

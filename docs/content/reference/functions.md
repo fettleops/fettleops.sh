@@ -1,6 +1,6 @@
 ---
 title: Built-in functions
-summary: The methods on strings, lists, maps and paths, and the encoders that write data as a config file.
+summary: The methods on strings, lists, maps and paths, regular expressions, and the encoders that write data as a config file.
 weight: 50
 ---
 
@@ -62,6 +62,10 @@ and the directory is `/srv/billing`.
 | `s.split(sep)` | The pieces between each `sep`, empty ones kept; `""` splits into characters |
 | `s.replace(old, new)` | Every occurrence of the literal `old`; an empty `old` changes nothing |
 | `s.startsWith(p)`, `s.endsWith(p)`, `s.contains(t)` | Literal text tests |
+| `s.matches(re)` | Whether the regex matches anywhere in `s` (Jinja's `search` test); see below |
+| `s.find(re)`, `s.findAll(re)` | The first match or `none` (`regex_search`); every match (`regex_findall`) |
+| `s.groups(re)` | The first match's group, or a tuple of its groups; `none` without a match |
+| `s.replaceAll(re, with)` | Jinja's `regex_replace`: every match replaced by a string or a function's answer |
 | `s.trim()`, `s.toLower()`, `s.toUpper()`, `s.length()` | Jinja's `trim`, `lower`, `upper`, `length` |
 | `s.toInt()` | Sign and decimal digits in 64 bits; anything else is an error (at `check` for a literal) |
 | `x.toString()` | A scalar as `${x}` writes it |
@@ -101,6 +105,72 @@ A version compares only with another version; comparing one with a string is a c
 `${v}` and `v.toString()` write the text it was made from. Text that is not a version, such as
 `""`, `"a1.0"` or `"1.0-"`, is E0292: at `fettle check` for a literal, and when it is evaluated
 for a computed string, which stops that host's plan as `fail` does.
+
+## Regular expressions
+
+A regex is written `re"…"`, its text exactly as the regex reads it: a backslash needs no doubling,
+`\"` is a quote in the pattern, and a `$` that begins no interpolation is the end anchor. Its
+dialect is Java's: `\d`, `\w`, `\s`, `\b`, classes, lazy repetition (`*?`), lookaround, back
+references, named groups and flags such as `(?i)`. It matches characters, not bytes; `\w` and `\d`
+are ASCII unless `(?U)` makes them Unicode's, and `\p{L}` is any letter.
+
+```fettle
+role app(release: string)
+  // "v1.24.0-rc2" without its "v"
+  val bare = release.replaceAll(re"^v", "")
+
+  // The major number, or the plan stops
+  val major = match release.groups(re"^v?(\d+)\.(\d+)")
+    none -> fail "not a version: $release"
+    (n, _) -> n.toInt()
+
+  // "1.24.0-rc2" written "24.1.0-rc2"
+  val swapped = bare.replaceAll(re"^(\d+)\.(\d+)", (a, b) -> "$b.$a")
+
+  file "/etc/app/release"
+    content = "$bare $major $swapped\n"
+
+  if release.matches(re"-rc\d+$")
+    file "/etc/app/prerelease"
+      content = release.findAll(re"\d+").mkString(".")
+```
+
+For `app("v1.24.0-rc2")`, `/etc/app/release` holds `1.24.0-rc2 1 24.1.0-rc2`, and
+`/etc/app/prerelease` holds `1.24.0.2`.
+
+- **`s.matches(re)`** is true where the regex matches anywhere in `s`, as grep and Ansible's
+  `search` test read a pattern; `re"^…$"` asks for the whole string, and Jinja's `match` test is
+  a pattern beginning with `^`.
+- **`s.find(re)`** answers the first match as a `string?`; **`s.findAll(re)`** every match, left
+  to right and not overlapping, as a `[string]`.
+- **`s.groups(re)`** answers the first match's groups: the one group's text where the pattern has
+  one, a tuple of them where it has several, taken apart with `match`; `none` without a match. A
+  group that took no part is `""`. A pattern with no group is E0327: `find` answers the whole
+  match.
+- **`s.replaceAll(re, with)`** replaces every match. A string is written as it is, `$` and `\`
+  included: there are no `$1` references. For the groups, `with` is a function written in place,
+  one parameter for each group in order, or one for the whole match where the pattern has none:
+  `s.replaceAll(re"\d+", n -> "<$n>")`. Another count is E0328.
+
+**An interpolation is matched literally**, whatever characters its value holds: `re"^$user:"` with
+the user `a.b` finds `a.b:` and not `axb:`. It adds no group.
+
+**A pattern known only when the program runs is a `string`**, such as a role's parameter or a
+host's var: each function takes one in place of a `re"…"`, and `check` compiles a string literal
+too. `groups` and a replacement function need the groups counted before the run, so they take a
+`re"…"` only (E0326).
+
+**A pattern that is not a regex is E0325**, naming it with the reason, `` `(ab` is not a valid
+regex: Unclosed group near index 3 ``: at `fettle check` for a `re"…"` and a string literal, and
+when it is evaluated for a computed pattern, which stops that host's plan. A search that
+backtracks too far, such as `(a|aa)+c\1` on a long run of `a`, is E0329 and stops the host's plan;
+it never hangs. A regex is not text: it cannot be interpolated or passed where a `string` is
+wanted, so `s.contains(re"\d")` is a check error rather than a search for the text `\d`.
+
+`lineInFile`'s `replaces` is a POSIX extended regex, run by `awk` on the host. The everyday core
+is the same in both: literal text, `.`, `*`, `+`, `?`, `{n,m}`, `[…]`, `^`, `$`, `|` and groups.
+`\d`, `\w`, `\s`, lazy repetition, lookaround and back references are `re"…"`'s only, and
+`[[:digit:]]` is awk's only (`\p{Digit}` in a `re"…"`).
 
 ## Encoders
 
