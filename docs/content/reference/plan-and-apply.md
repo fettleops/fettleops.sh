@@ -225,6 +225,7 @@ refuses them (exit status 2).
 | `lineInFile` | path and line | `line` (required), `replaces`, one of `insertAfter`, `insertBefore` and `atStart`, `validate`, `present` | POSIX shell and `awk` |
 | `blockInFile` | path and name | `name` (required), `block` (needed unless `present = false`), `comment` (`"#"`), `commentEnd`, one of `insertAfter`, `insertBefore` and `atStart`, `validate`, `present` | POSIX shell and `awk` |
 | `replaceInFile` | path and pattern | `pattern` and `replacement` (both required), `onlyAfter`, `onlyBefore`, `validate` | POSIX shell and `cksum` |
+| `iniSetting` | path, section and option | `option` (required), `section`, `value`, `separator`, `validate`, `present` | POSIX shell and `cksum` |
 | `user` | name | `present`, `uid`, `group`, `groups` (exclusive), `shell`, `home`, `system`, `authorizedKeys` (exclusive), `password` (a crypt hash, string or secret) | shadow utilities or busybox |
 | `group` | name | `present`, `gid`, `system` | shadow utilities or busybox |
 | `command` | name | `run` (required), `creates`, `removes`, `unless`, `onlyIf`, `always`, `okStatus` (`[0]`), `failIfOutputHas`; action `run` | POSIX shell |
@@ -723,6 +724,57 @@ to the control machine and back: a file over 16 MiB, or one that is not UTF-8 te
 planned, and the step writes only while the file is still the one the plan read. A
 `replaceInFile` never creates its file, and it comes after the `lineInFile`s and `blockInFile`s of
 its path, so one of those declared after it is an error.
+
+### iniSetting
+
+An `iniSetting` is one option of one section of an INI file, Ansible's `ini_file`: `my.cnf`,
+`php.ini`, `dnf.conf`, a `.gitconfig`. The rest of the file is left as it is.
+
+```fettle
+iniSetting "/etc/mysql/my.cnf"
+  section = "mysqld"
+  option = "bind-address"
+  value = "127.0.0.1"
+
+iniSetting "/etc/mysql/my.cnf"
+  section = "mysqld"
+  option = "skip-name-resolve"
+
+iniSetting "/etc/dnf/dnf.conf"
+  section = "main"
+  option = "max_parallel_downloads"
+  value = "10"
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `option` | (required) | The option's name |
+| `section` | none | The section; none for the options before the first `[section]` header |
+| `value` | none | The value; none writes the option bare, as `skip-name-resolve` |
+| `separator` | the line's own | How the line joins option and value: `"="`, `" = "` |
+| `validate` | none | A command that checks the staged file, as a `file`'s does |
+| `present` | `true` | `false` removes the option from its section |
+
+The first line of the option in its section is the setting's. A different value is replaced in
+place, and the line keeps its indent and its spacing (`user=mysql` stays without spaces) unless
+`separator` is set; any later line of the same option in that section is removed. An option the
+section lacks is added after the section's last option, with its indent; a section the file lacks
+is added at the end, after a blank line. With `present = false` every line of the option in its
+section is removed, and the section header stays even when nothing is left under it.
+
+Comment lines, starting with `;` or `#`, are never edited: a commented-out `# port = 3306` stays a
+comment, and the setting's line is added beside it. Section and option names are compared
+exactly, case included. An option's name ends at the line's first `=`, so a value may hold `=`.
+Values are compared without the spaces around them. A file with CRLF line ends gets CRLF lines,
+and a last line with no line break keeps having none. `fettle check` refuses a name or value that
+would not read back as written, such as an option holding `=` or a value with a line break.
+
+An `iniSetting` is its path, its section and its option, so the plan names it
+`iniSetting /etc/mysql/my.cnf "[mysqld] bind-address"` and says `1 line changed`, `1 line added`
+or `section and line added`. It edits as a `replaceInFile` does, on the control machine, and the
+step writes only while the file is still the one the plan read. The settings and replacements of
+a path apply in the order declared, after its `lineInFile`s and `blockInFile`s. A setting never
+creates its file: a `file` with only a `mode` before it makes an empty one for it to fill.
 
 ### sysctl
 

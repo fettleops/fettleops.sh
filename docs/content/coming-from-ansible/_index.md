@@ -165,6 +165,7 @@ server {
 | `lineinfile: regexp=… insertafter=… insertbefore=…` | `lineInFile` with `replaces`, `insertAfter` or `insertBefore`, each matched against whole lines; `insertbefore: BOF` is `atStart = true`, and `insertafter: EOF` the default ([lineInFile](/reference/plan-and-apply/#lineinfile)) |
 | `lineinfile: regexp='^(\s*)X' line='\1Y' backrefs=yes` | `replaceInFile` with `pattern = re"^(\s*)X.*$"` and `replacement = indent -> "${indent}Y"`; nothing matching leaves the file alone, as `backrefs` does ([replaceInFile](/reference/plan-and-apply/#replaceinfile)) |
 | `replace: regexp=… replace=… after=… before=…` | `replaceInFile` with `pattern`, `replacement` (a string, or a function of the groups for `\1`), `onlyAfter` and `onlyBefore` |
+| `ini_file: path=… section=… option=… value=… state=…` | `iniSetting "<path>"` with `section`, `option`, `value` and `present`; no `value` is `allow_no_value`, `separator = "="` is `no_extra_spaces`, other lines of the option are removed as `exclusive` does, and the file is never created ([iniSetting](/reference/plan-and-apply/#inisetting)) |
 | `blockinfile: marker=… insertafter=…` | `blockInFile` with `name`, `comment`, `commentEnd` and `insertAfter`, `insertBefore` or `atStart` ([blockInFile](/reference/plan-and-apply/#blockinfile)) |
 | `hostname: name=web1` | `hostname "web1"`; `/etc/hosts` is a `lineInFile` in both ([hostname](/reference/plan-and-apply/#hostname-and-timezone)) |
 | `timezone: name=Europe/Paris` | `timezone "Europe/Paris"` |
