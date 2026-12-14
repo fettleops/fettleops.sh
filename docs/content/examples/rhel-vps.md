@@ -1282,20 +1282,45 @@ Plan: 1 host; 0 to create, 0 to change, 0 to remove, 0 actions.
 
 ### What the machine does now
 
-The site answers over HTTPS, on HTTP/2:
+The site answers over HTTPS with its Let's Encrypt certificate, and plain HTTP is redirected:
 
 ```sh
 $ curl -sI https://app.example.com/
 HTTP/2 200
+server: nginx/1.30.8
+content-type: text/plain; charset=utf-8
+strict-transport-security: max-age=31536000
+x-content-type-options: nosniff
+
+$ curl -sI http://app.example.com/
+HTTP/1.1 301 Moved Permanently
+Server: nginx/1.30.8
+Location: https://app.example.com/
+
+$ curl -s https://app.example.com/
+Hello from web1: 10 visits so far.
 ```
 
-`fettle run` runs one command on the inventory's hosts. The firewall holds the three services the
-program let in and `dhcpv6-client`, and neither `cockpit` nor `mdns`:
+`fettle run` runs one command on the inventory's hosts; here the firewall, SELinux and the
+services. The firewall holds the three services the program let in and `dhcpv6-client`, and
+neither `cockpit` nor `mdns`:
 
 ```sh
-$ fettle run web1 --become -- firewall-cmd --list-services
+$ fettle run web1 --become -- \
+    sh -c 'firewall-cmd --list-services; getenforce; \
+    getsebool httpd_can_network_connect; for s in nginx postgresql hello \
+    fail2ban certbot-renew.timer dnf-automatic.timer; do \
+    echo "$s $(systemctl is-active $s)"; done'
 web1  exited with status 0
   | dhcpv6-client http https ssh
+  | Enforcing
+  | httpd_can_network_connect --> on
+  | nginx active
+  | postgresql active
+  | hello active
+  | fail2ban active
+  | certbot-renew.timer active
+  | dnf-automatic.timer active
 
 Run: 1 host; 1 succeeded, 0 failed, 0 unreachable.
 ```
