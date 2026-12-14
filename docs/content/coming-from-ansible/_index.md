@@ -144,6 +144,10 @@ server {
 | `command`/`shell` with `creates:`, `removes:` | `command "name"` with `run = cmd(…)` or `sh"…"`, and `creates`, `removes`, `unless` or `onlyIf` ([command](/reference/plan-and-apply/#command)) |
 | `failed_when: result.rc not in [0, 1]` | `okStatus = [0, 1]` on the `command` |
 | `failed_when: "'ERROR' in result.stdout"` | `failIfOutputHas = "ERROR"` on the `command` (standard output or standard error) |
+| `retries: 5`, `delay: 10`, `until: result is succeeded` | `retries = 5` and `delay = 10s` on any resource, its own success the test ([retries](/reference/plan-and-apply/#waitfor-retries-and-delay)) |
+| `wait_for: port=5432` (`host=db.internal`) | `waitFor "port 5432"` (with `address = "db.internal"`) |
+| `wait_for: path=/run/app.sock` (`search_regex=ready`) | `waitFor "/run/app.sock"` (with `contains = "ready"`, plain text) |
+| `uri: url=… status_code=200` with `retries`/`until` as a health check | `waitFor "http://localhost:8000/health"`, with `status = 200` and `contains = "ok"` ([waitFor](/reference/plan-and-apply/#waitfor-retries-and-delay)) |
 | `ansible-playbook --check --diff` | `fettle plan` |
 | `ansible-playbook` | `fettle apply` |
 | `ansible web -m command -a …` | `fettle run web -- …` |
