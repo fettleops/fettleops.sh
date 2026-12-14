@@ -50,7 +50,7 @@ apply web -> motd("Managed by fettle. Local changes are overwritten.")
 
 role motd(message: string)
   file "/etc/motd"
-    content = "${message}\n"
+    content = "$message\n"
     mode = 0o644
 ```
 

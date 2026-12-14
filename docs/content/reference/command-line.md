@@ -69,8 +69,8 @@ checked site: 4 files, 1 template, 3 hosts
 ## Templates
 
 A template (`*.tmpl`) becomes a `file`'s content through `render("name.tmpl", arg = …)`. It begins
-with `@params(name: Type, …)`; the rest is text in which `${expr}` interpolates and `$${` writes
-`${`:
+with `@params(name: Type, …)`; the rest is text in which `$name` and `${expr}` interpolate and `$$`
+writes `$`:
 
 ```fettle-template
 @params(site: Site, crt: path, key: path)
@@ -81,8 +81,8 @@ server {
   listen ${site.port};
 @end
   server_name ${site.domain};
-  ssl_certificate ${crt};
-  ssl_certificate_key ${key};
+  ssl_certificate $crt;
+  ssl_certificate_key $key;
 }
 ```
 

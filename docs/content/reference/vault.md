@@ -43,10 +43,10 @@ to a secret, and the result is again a secret. Interpolating one is refused by `
 
 ```
 error[E0210]: a secret cannot be interpolated into a string
- --> site.fettle:9:27
+ --> site.fettle:9:26
   |
-9 |     content = "password=${pw}\n"
-  |                           ^^ a secret
+9 |     content = "password=$pw\n"
+  |                          ^^ a secret
   |
 help: pass it as a field that takes a secret, or on a command's standard input w
 ith `.stdin(…)`; `secret.concat` joins text to a secret

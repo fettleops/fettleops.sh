@@ -214,8 +214,8 @@ not hold, so a kind cannot be run without asking first and cannot claim a change
 happen.
 
 Each command is written `cmd"…"`, as it would be typed at a prompt: the text splits into words at
-spaces, each `${…}` is one word whatever it holds, and no shell runs, so nothing in a value can
-be read as shell syntax.
+spaces, each interpolation, `$name` or `${…}`, is one word whatever it holds, and no shell runs,
+so nothing in a value can be read as shell syntax.
 
 <!-- file: kinds/system.fettle -->
 ```fettle
@@ -239,10 +239,10 @@ module kinds
    /etc/sysctl.d too.
    */
 kind sysctl(key: string, value: string)
-  probe = cmd"sysctl -n ${key}"
+  probe = cmd"sysctl -n $key"
   ok = probe.stdout.trim() == value
-  apply = cmd"sysctl -w ${key}=${value}"
-  show = "${key} = ${probe.stdout.trim()} -> ${value}"
+  apply = cmd"sysctl -w $key=$value"
+  show = "$key = ${probe.stdout.trim()} -> $value"
 
 /* The machine's host name. `hostnamectl` changes the running name and writes
    /etc/hostname in one step, so there is nothing else to keep in step with
@@ -251,8 +251,8 @@ kind sysctl(key: string, value: string)
 kind hostname(name: string)
   probe = cmd"hostnamectl hostname"
   ok = probe.stdout.trim() == name
-  apply = cmd"hostnamectl hostname ${name}"
-  show = "${probe.stdout.trim()} -> ${name}"
+  apply = cmd"hostnamectl hostname $name"
+  show = "${probe.stdout.trim()} -> $name"
 ```
 
 ### kinds/ufw.fettle
@@ -282,9 +282,9 @@ module kinds
    */
 kind ufwAllow(rule: string)
   probe = cmd"ufw show added"
-  ok = probe.stdout.split("\n").contains("ufw allow ${rule}")
-  apply = cmd"ufw allow ${rule}"
-  show = "allow ${rule}"
+  ok = probe.stdout.split("\n").contains("ufw allow $rule")
+  apply = cmd"ufw allow $rule"
+  show = "allow $rule"
 
 /* The firewall's state, `active` or `inactive`: the word after `Status:` on
    the first line of `ufw status`, which the probe keeps and nothing else, so
@@ -301,9 +301,9 @@ kind ufwStatus(state: string)
   apply = match state
     "active" -> cmd"ufw --force enable"
     "inactive" -> cmd"ufw disable"
-    other -> fail "ufw's status is `active` or `inactive`, not `${other}`"
+    other -> fail "ufw's status is `active` or `inactive`, not `$other`"
   action reload = cmd"ufw reload"
-  show = "${probe.stdout.trim()} -> ${state}"
+  show = "${probe.stdout.trim()} -> $state"
 ```
 
 ### kinds/postgres.fettle
@@ -314,7 +314,8 @@ the password is never on a command line (where `ps` would show it), in the plan 
 `secret.concat` builds a secret from text and secrets; the result is still a secret.
 
 The SQL is written in `"""…"""` text, which holds quotes as they are and may run over lines: the
-closing quotes set a margin, which is taken off every line. The probe sees whether a role exists,
+closing quotes set a margin, which is taken off every line. A `$` that is text is written `$$` in
+every string, so PostgreSQL's dollar quote `$p$` appears as `$$p$$`. The probe sees whether a role exists,
 not its password, so setting the password of a role that is already there is the action
 `setPassword`, which runs only when a trigger fires it.
 
@@ -342,26 +343,30 @@ module kinds
    `app` role fires it when the file that holds the password changes.
    */
 kind pgRole(name: string, password: secret)
-  probe = cmd"psql -tA -v r=${name}".stdin("""
+  probe = cmd"psql -tA -v r=$name".stdin("""
     SELECT 1 FROM pg_roles WHERE rolname = :'r';
     """)
   ok = probe.stdout.trim() == "1"
-  apply = cmd"psql -v ON_ERROR_STOP=1 -v r=${name}".stdin(
-    secret.concat("""CREATE ROLE :"r" LOGIN PASSWORD $p$""", password, "$p$;"),
+  apply = cmd"psql -v ON_ERROR_STOP=1 -v r=$name".stdin(
+    secret.concat(
+      """CREATE ROLE :"r" LOGIN PASSWORD $$p$$""",
+      password,
+      "$$p$$;",
+    ),
   )
-  action setPassword = cmd"psql -v ON_ERROR_STOP=1 -v r=${name}".stdin(
-    secret.concat("""ALTER ROLE :"r" PASSWORD $p$""", password, "$p$;"),
+  action setPassword = cmd"psql -v ON_ERROR_STOP=1 -v r=$name".stdin(
+    secret.concat("""ALTER ROLE :"r" PASSWORD $$p$$""", password, "$$p$$;"),
   )
-  show = "create role ${name}"
+  show = "create role $name"
 
 // A database owned by `owner`, made with createdb if it is missing.
 kind pgDatabase(name: string, owner: string)
-  probe = cmd"psql -tA -v d=${name}".stdin("""
+  probe = cmd"psql -tA -v d=$name".stdin("""
     SELECT 1 FROM pg_database WHERE datname = :'d';
     """)
   ok = probe.stdout.trim() == "1"
-  apply = cmd"createdb --owner ${owner} ${name}"
-  show = "create database ${name} owned by ${owner}"
+  apply = cmd"createdb --owner $owner $name"
+  show = "create database $name owned by $owner"
 ```
 
 ### roles/base.fettle
@@ -421,7 +426,7 @@ role baseSystem(name: string, timezone: string, swap: size)
      adding a second one.
      */
   lineInFile "/etc/hosts"
-    line = "127.0.1.1 ${name}"
+    line = "127.0.1.1 $name"
     replaces = "127\\.0\\.1\\.1[[:space:]].*"
 
   hostname name
@@ -430,10 +435,10 @@ role baseSystem(name: string, timezone: string, swap: size)
      file.
      */
   symlink "/etc/localtime"
-    target = "/usr/share/zoneinfo/${timezone}"
+    target = "/usr/share/zoneinfo/$timezone"
 
   file "/etc/timezone"
-    content = "${timezone}\n"
+    content = "$timezone\n"
 
   /* Packages next to each other install in one apt transaction, and the
      index is refreshed at most once a run.
@@ -469,7 +474,7 @@ role baseSystem(name: string, timezone: string, swap: size)
 
   file "/etc/sysctl.d/90-fettle.conf"
     content = lines(
-      for (key, value) in kernelSettings yield "${key} = ${value}",
+      for (key, value) in kernelSettings yield "$key = $value",
     )
 
   // Security updates installed every day, unattended. Which updates count is
@@ -532,10 +537,10 @@ role operator(name: string, keys: [string])
      `validate` runs `visudo` on the staged copy (`staged`) and the file is
      moved into place only if it passes.
      */
-  file "/etc/sudoers.d/90-${name}"
-    content = "${name} ALL=(ALL) NOPASSWD: ALL\n"
+  file "/etc/sudoers.d/90-$name"
+    content = "$name ALL=(ALL) NOPASSWD: ALL\n"
     mode = 0o440
-    validate = cmd"visudo -cf ${staged}"
+    validate = cmd"visudo -cf $staged"
 
 /* sshd accepts keys only, never a password and never root, and only from the
    `allowed` accounts. Ubuntu's sshd_config reads the `.conf` files in
@@ -551,7 +556,7 @@ role sshHardening(allowed: [string])
   val conf = file "/etc/ssh/sshd_config.d/00-hardening.conf"
     content = render("sshd-hardening.conf.tmpl", allowed = allowed.unique())
     mode = 0o644
-    validate = cmd"sshd -t -f ${staged}"
+    validate = cmd"sshd -t -f $staged"
 
   /* A reload, not a restart: sshd rereads its configuration and the open
      sessions, fettle's among them, stay up. `enabled` is left alone because
@@ -563,8 +568,9 @@ role sshHardening(allowed: [string])
 ```
 
 `render` fills a template with typed arguments. A template begins with `@params`, which `fettle
-check` checks every call against; `${…}` is any expression of the language, and `@/* … */` is a
-comment that writes nothing:
+check` checks every call against. `$name` interpolates a name and `${…}` any expression of the
+language; `$$` writes a `$`, so nginx's `$host` is written `$$host`; and `@/* … */` is a comment
+that writes nothing:
 
 <!-- file: roles/sshd-hardening.conf.tmpl -->
 ```fettle-template
@@ -664,9 +670,9 @@ The jail's template. A `duration` such as `1h` is written as `1h`, the form fail
 enabled = true
 backend = systemd
 port = ssh
-maxretry = ${maxRetry}
+maxretry = $maxRetry
 findtime = 10m
-bantime = ${bantime}
+bantime = $bantime
 ignoreip = 127.0.0.1/8 ::1
 ```
 
@@ -751,16 +757,16 @@ its reader and writes nothing into the script:
 # Managed by fettle (roles/postgres.fettle).
 # Runs as postgres from cron each night.
 set -eu
-stamp=$(date +%Y-%m-%d)
+stamp=$$(date +%Y-%m-%d)
 @/* A template comment: it writes nothing into the script. `@for` writes the
-    line below once for each database. `$stamp` is the shell's (a `$` not
-    followed by `{` is plain text) and `${db}` the template's. The custom
+    line below once for each database. `$$stamp` writes the shell's `$stamp`
+    (a `$` that is text is doubled) and `$db` is the template's. The custom
     format is the one pg_restore can restore a single table from.
     */
 @for db in databases
-pg_dump --format=custom --file="${dir}/${db}-$stamp.dump" ${db}
+pg_dump --format=custom --file="$dir/$db-$$stamp.dump" $db
 @end
-find ${dir} -name '*.dump' -mtime +${keepDays} -delete
+find $dir -name '*.dump' -mtime +$keepDays -delete
 ```
 
 ### roles/app.fettle
@@ -902,12 +908,12 @@ Its three templates. A template takes a whole record (`app: App`) and reads its 
 # Managed by fettle (roles/app.fettle).
 wsgi_app = "${app.name}:app"
 bind = "127.0.0.1:${app.port}"
-workers = ${workers}
+workers = $workers
 # The app is loaded once, before the workers fork, so its tables are created
 # by one process rather than raced for by every worker.
 preload_app = True
-accesslog = "${logs}/access.log"
-errorlog = "${logs}/error.log"
+accesslog = "$logs/access.log"
+errorlog = "$logs/error.log"
 forwarded_allow_ips = "127.0.0.1"
 ```
 
@@ -924,10 +930,10 @@ Wants=postgresql.service
 [Service]
 User=${app.name}
 Group=${app.name}
-WorkingDirectory=${home}
-EnvironmentFile=${env}
-ExecStart=/usr/bin/gunicorn --config ${conf}
-ExecReload=/bin/kill -HUP $MAINPID
+WorkingDirectory=$home
+EnvironmentFile=$env
+ExecStart=/usr/bin/gunicorn --config $conf
+ExecReload=/bin/kill -HUP $$MAINPID
 Restart=on-failure
 RestartSec=2
 @/* systemd's sandbox: the app cannot gain privileges, gets a /tmp of its own,
@@ -949,20 +955,20 @@ WantedBy=multi-user.target
 @params(logs: path, user: string, service: string)
 @/* Daily rotation; USR1 makes gunicorn reopen its logs. */
 # Managed by fettle (roles/app.fettle).
-${logs}/*.log {
+$logs/*.log {
     daily
     rotate 14
     compress
     delaycompress
     missingok
     notifempty
-    create 0640 ${user} adm
+    create 0640 $user adm
     sharedscripts
     @/* gunicorn reopens its log files on USR1; sent to the main process
         only, it reaches every worker.
         */
     postrotate
-        systemctl kill --kill-whom=main --signal=USR1 ${service}.service \
+        systemctl kill --kill-whom=main --signal=USR1 $service.service \
             >/dev/null 2>&1 || true
     endscript
 }
@@ -1045,7 +1051,7 @@ run after everything else, so it is still there to answer the first challenge.
 Two language features show here. `acmeEmail` is optional (`string?`), and the `match` takes it
 apart: `none`, or `Some(email)` with `email` a plain `string`. And the certbot command is a
 `cmd"""…"""`, a command written over lines: its line ends are spaces between words, and a list
-interpolated into it, `${contact}`, is spliced in as separate words, so the one command serves
+interpolated into it, `$contact`, is spliced in as separate words, so the one command serves
 both cases.
 
 The HTTPS site also differs by release: nginx 1.25.1 moved HTTP/2 from a word of `listen` to a
@@ -1097,7 +1103,7 @@ role nginxSite(site: Site)
   val cert = command "certbot-${site.domain}"
     run = cmd"""
       certbot certonly --webroot -w ${site.webroot} -d ${site.domain}
-        --non-interactive --agree-tos ${contact}
+        --non-interactive --agree-tos $contact
       """
     creates = certificate
 
@@ -1173,7 +1179,7 @@ server {
     }
 
     location / {
-        return 301 https://$host$request_uri;
+        return 301 https://$$host$$request_uri;
     }
 }
 
@@ -1188,7 +1194,7 @@ server {
 @end
     server_name ${site.domain};
 
-    ssl_certificate ${certificate};
+    ssl_certificate $certificate;
     ssl_certificate_key /etc/letsencrypt/live/${site.domain}/privkey.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
     ssl_prefer_server_ciphers off;
@@ -1209,10 +1215,10 @@ server {
         */
     location / {
         proxy_pass http://app;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Host $$host;
+        proxy_set_header X-Real-IP $$remote_addr;
+        proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $$scheme;
     }
 }
 ```
