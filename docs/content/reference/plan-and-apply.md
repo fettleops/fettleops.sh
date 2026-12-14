@@ -222,8 +222,9 @@ refuses them (exit status 2).
 | `file` | path | `content` (string or secret) or `source`, `owner`, `group`, `mode`, `validate`, `present` | POSIX shell |
 | `directory` | path | `owner`, `group`, `mode`, `present`, `source` (a local tree to copy) with `fileMode`, `purge` (`false`) | POSIX shell |
 | `symlink` | path | `target`, `present` | POSIX shell |
-| `lineInFile` | path and line | `line` (required), `replaces`, `validate`, `present` | POSIX shell and `awk` |
+| `lineInFile` | path and line | `line` (required), `replaces`, one of `insertAfter`, `insertBefore` and `atStart`, `validate`, `present` | POSIX shell and `awk` |
 | `blockInFile` | path and name | `name` (required), `block` (needed unless `present = false`), `comment` (`"#"`), `commentEnd`, one of `insertAfter`, `insertBefore` and `atStart`, `validate`, `present` | POSIX shell and `awk` |
+| `replaceInFile` | path and pattern | `pattern` and `replacement` (both required), `onlyAfter`, `onlyBefore`, `validate` | POSIX shell and `cksum` |
 | `user` | name | `present`, `uid`, `group`, `groups` (exclusive), `shell`, `home`, `system`, `authorizedKeys` (exclusive), `password` (a crypt hash, string or secret) | shadow utilities or busybox |
 | `group` | name | `present`, `gid`, `system` | shadow utilities or busybox |
 | `command` | name | `run` (required), `creates`, `removes`, `unless`, `onlyIf`, `always`, `okStatus` (`[0]`), `failIfOutputHas`; action `run` | POSIX shell |
@@ -575,6 +576,16 @@ line may still make it, such as a `package` declared above it that the plan will
 plans as `1 line added (no such file yet)` and is probed again at apply. With nothing before it to
 make the file, the line cannot be planned.
 
+A line that is added goes after the last line matching `insertAfter`, before the last line matching
+`insertBefore`, at the start with `atStart = true`, and otherwise, or when no line matches, at the
+end; one of them at most. A line already in the file, or one `replaces` matches, stays where it is.
+
+```fettle
+lineInFile "/etc/default/grub"
+  line = "GRUB_DISABLE_OS_PROBER=true"
+  insertAfter = "GRUB_CMDLINE_LINUX=.*"
+```
+
 ### blockInFile
 
 A `blockInFile` is a block of lines between two marker lines, Ansible's `blockinfile`:
@@ -596,6 +607,46 @@ Its markers are `# BEGIN fettle sftp` and `# END fettle sftp`: `comment` (`"#"`)
 first block of the markers takes `block`'s lines and any later one is removed; with none, the block
 goes after the last line matching `insertAfter`, before the last line matching `insertBefore`, at
 the start with `atStart = true`, or at the end. A block already there is never moved.
+
+### replaceInFile
+
+A `replaceInFile` replaces every match of a pattern in a file, Ansible's `replace`. It is also how
+fettle writes `lineinfile` with `backrefs`: the replacement is a function given the pattern's groups.
+
+```fettle
+val root = replaceInFile "/etc/ssh/sshd_config"
+  pattern = re"^(\s*)#?PermitRootLogin .*$"
+  replacement = indent -> "${indent}PermitRootLogin no"
+  validate = cmd("sshd", "-t", "-f", staged)
+
+service "ssh"
+  on root -> reload
+```
+
+`pattern` is a [regular expression](/reference/functions/) as `re"…"` and `replaceAll` read it,
+run on the control machine over the whole file: `^` and `$` match at each line's edges and `.`
+matches no line break, so `.*$` stops at a line's end and a pattern may span lines (`a\nb`).
+`replacement` is a string, written as it is, or a function with one parameter for each group, in
+order (one for the whole match when there is no group); a group that took no part is `""`. Its
+parameters are put into its text and nothing else, and its pattern is a `re"…"`, whose groups
+`fettle check` counts.
+
+```fettle
+replaceInFile "/etc/mysql/my.cnf"
+  pattern = re"^bind-address\s*=.*$"
+  replacement = "bind-address = 0.0.0.0"
+  onlyAfter = re"^\[mysqld\]$"
+  onlyBefore = re"^\["
+```
+
+`onlyAfter` limits the search to what follows its first match, and `onlyBefore` to what precedes
+its first match after that. A file where the pattern or a bound matches nothing is left as it is,
+and a match whose replacement is its own text is no change, so the pattern may match the text it
+writes. The plan says `2 matches replaced` and shows the lines they touch. The file's text travels
+to the control machine and back: a file over 16 MiB, or one that is not UTF-8 text, cannot be
+planned, and the step writes only while the file is still the one the plan read. A
+`replaceInFile` never creates its file, and it comes after the `lineInFile`s and `blockInFile`s of
+its path, so one of those declared after it is an error.
 
 ### sysctl
 

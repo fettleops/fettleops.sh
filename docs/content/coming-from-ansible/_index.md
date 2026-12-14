@@ -162,6 +162,10 @@ server {
 | `apt: update_cache=yes cache_valid_time=3600` | `refresh = 1h` on a `package` or an `upgrade` (the default) |
 | `reboot_required` from `/var/run/reboot-required` | a `note:` line at the end of `fettle apply`; fettle never reboots |
 | `sysctl: name=net.ipv4.ip_forward value=1 sysctl_set=yes` | `sysctl "net.ipv4.ip_forward"` with `value = "1"`: the running value and a drop-in in `/etc/sysctl.d` ([sysctl](/reference/plan-and-apply/#sysctl)) |
+| `lineinfile: regexp=… insertafter=… insertbefore=…` | `lineInFile` with `replaces`, `insertAfter` or `insertBefore`, each matched against whole lines; `insertbefore: BOF` is `atStart = true`, and `insertafter: EOF` the default ([lineInFile](/reference/plan-and-apply/#lineinfile)) |
+| `lineinfile: regexp='^(\s*)X' line='\1Y' backrefs=yes` | `replaceInFile` with `pattern = re"^(\s*)X.*$"` and `replacement = indent -> "${indent}Y"`; nothing matching leaves the file alone, as `backrefs` does ([replaceInFile](/reference/plan-and-apply/#replaceinfile)) |
+| `replace: regexp=… replace=… after=… before=…` | `replaceInFile` with `pattern`, `replacement` (a string, or a function of the groups for `\1`), `onlyAfter` and `onlyBefore` |
+| `blockinfile: marker=… insertafter=…` | `blockInFile` with `name`, `comment`, `commentEnd` and `insertAfter`, `insertBefore` or `atStart` ([blockInFile](/reference/plan-and-apply/#blockinfile)) |
 | `hostname: name=web1` | `hostname "web1"`; `/etc/hosts` is a `lineInFile` in both ([hostname](/reference/plan-and-apply/#hostname-and-timezone)) |
 | `timezone: name=Europe/Paris` | `timezone "Europe/Paris"` |
 | `mount: path=/data src=/dev/vdb fstype=ext4 state=mounted` | `mount "/data"` with `src = "/dev/vdb"` and `fstype = "ext4"`; `state=unmounted` is `mounted = false`, `absent` is `present = false` ([mount](/reference/plan-and-apply/#mount)) |
