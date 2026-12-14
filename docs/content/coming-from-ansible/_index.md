@@ -157,3 +157,7 @@ server {
 | `apt: upgrade=dist` (or `full`) | `upgrade "full"` |
 | `apt: update_cache=yes cache_valid_time=3600` | `refresh = 1h` on a `package` or an `upgrade` (the default) |
 | `reboot_required` from `/var/run/reboot-required` | a `note:` line at the end of `fettle apply`; fettle never reboots |
+| `sysctl: name=net.ipv4.ip_forward value=1 sysctl_set=yes` | `sysctl "net.ipv4.ip_forward"` with `value = "1"`: the running value and a drop-in in `/etc/sysctl.d` ([sysctl](/reference/plan-and-apply/#sysctl)) |
+| `hostname: name=web1` | `hostname "web1"`; `/etc/hosts` is a `lineInFile` in both ([hostname](/reference/plan-and-apply/#hostname-and-timezone)) |
+| `timezone: name=Europe/Paris` | `timezone "Europe/Paris"` |
+| `mount: path=/data src=/dev/vdb fstype=ext4 state=mounted` | `mount "/data"` with `src = "/dev/vdb"` and `fstype = "ext4"`; `state=unmounted` is `mounted = false`, `absent` is `present = false` ([mount](/reference/plan-and-apply/#mount)) |
