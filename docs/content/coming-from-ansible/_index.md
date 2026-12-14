@@ -114,12 +114,13 @@ server {
   `.fettle` files, and the variables have a type: a host of `web` that sets no `domain` is an error
   of `fettle check`, at the host's line.
 - **Order comes from what resources need.** A path comes after its directory, a user after its
-  groups, an owner after its user, and a resource after what it names in `after` or a trigger
-  (`on conf -> restart` puts the service after the file); otherwise the program's order holds.
-  Removals run last, in reverse.
+  groups, an owner after its user, and a resource after what it names in `after`; otherwise the
+  program's order holds. Removals run last, in reverse.
 - **The handler is a trigger on the resource it watches.** `on conf -> restart` asks for a restart
-  when `conf` changes. A pending restart is recorded on the host before the change, so a run that
-  fails between the change and the restart still restarts on the next run.
+  when `conf` changes. As a handler, it orders only the restart, which runs once, right after the
+  last of its sources; the service's own state applies where the service is declared. A pending
+  restart is recorded on the host before the change, so a run that fails between the change and
+  the restart still restarts on the next run.
 - **The template declares its parameters.** `@params(domain: string, port: int)` is checked against
   each `render(…)` call; a misspelt name or a wrong type is caught by `fettle check`, not on the
   host.

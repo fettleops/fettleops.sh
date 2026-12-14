@@ -525,7 +525,7 @@ role baseSystem(name: string, timezone: string, swap: size)
 Who may log in. Two safety nets matter here, and both are fields of a `file`: `validate` runs a
 checker on the new content before it replaces the old file (`staged` is the staged copy's path), so
 a broken sudoers file or sshd configuration is refused rather than installed. And the trigger `on
-conf -> reload` is Ansible's handler: sshd reloads once, at the end, only if its file changed.
+conf -> reload` is Ansible's handler: sshd reloads once, after its file, only if the file changed.
 
 <!-- file: roles/admin.fettle -->
 ```fettle
@@ -1303,6 +1303,9 @@ stgres
   + file /usr/local/bin/pg-backup                   7 lines
   + cron pg-backup                                  15 3 * * * as postgres (no u
 ser `postgres` yet)
+  ~ pgRole hello                                    create role hello
+  ~ pgDatabase hello                                create database hello owned 
+by hello
   + package python3-psycopg2                        install 2.9.9-1build1
   + package gunicorn                                install 20.1.0-6ubuntu0.1
   + user hello                                      shell /usr/sbin/nologin, hom
@@ -1311,11 +1314,8 @@ e /srv/hello, system
   + file /srv/hello/hello.py                        58 lines
   + directory /etc/hello                            mode 0750, group hello
   + file /etc/hello/env                             (secret)
-  ~ pgRole hello                                    create role hello
   > pgRole hello                                    setPassword (file /etc/hello
 /env)
-  ~ pgDatabase hello                                create database hello owned 
-by hello
   + directory /var/log/hello                        mode 0750, owner hello:adm
   + file /etc/hello/gunicorn.conf.py                10 lines
   + file /etc/systemd/system/hello.service          23 lines
@@ -1395,6 +1395,8 @@ web1  changed package postgresql
 web1  changed directory /var/backups/postgresql
 web1  changed file /usr/local/bin/pg-backup
 web1  changed cron pg-backup
+web1  changed pgRole hello
+web1  changed pgDatabase hello
 web1  changed package python3-psycopg2
 web1  changed package gunicorn
 web1  changed user hello
@@ -1402,9 +1404,7 @@ web1  changed directory /srv/hello
 web1  changed file /srv/hello/hello.py
 web1  changed directory /etc/hello
 web1  changed file /etc/hello/env
-web1  changed pgRole hello
 web1  changed pgRole hello: setPassword
-web1  changed pgDatabase hello
 web1  changed directory /var/log/hello
 web1  changed file /etc/hello/gunicorn.conf.py
 web1  changed file /etc/systemd/system/hello.service
