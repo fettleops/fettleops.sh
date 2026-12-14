@@ -11,3 +11,6 @@ and the output of running it against a real machine.
   an operator account and key-only SSH, a firewall and fail2ban, swap and unattended security
   upgrades, PostgreSQL with nightly backups, a Python app under systemd, and nginx in front of it
   with a Let's Encrypt certificate.
+- [A RHEL or Fedora VPS](/examples/rhel-vps/) — the same server on RHEL 9 and 10, Rocky Linux,
+  AlmaLinux and Fedora: EPEL, firewalld, SELinux left enforcing, PostgreSQL's own cluster setup,
+  and nginx started before its certificate, as the Red Hat family needs.
