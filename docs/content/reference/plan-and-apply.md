@@ -240,6 +240,7 @@ refuses them (exit status 2).
 | `hostname` | the host name | none | `hostnamectl` (systemd), else `/etc/hostname` and `hostname` |
 | `timezone` | the zone (`UTC`, `Europe/Paris`) | none | `timedatectl` (systemd), else the link `/etc/localtime`; zone data from `tzdata` |
 | `mount` | the mount point | `src`, `fstype` (both needed unless `present = false`), `options` (`defaults`), `dump` (`0`), `passno` (`0`), `mounted` (`true`), `present` | `/etc/fstab`, `mount`, `umount` |
+| `locale` | the locale (`en_CA.UTF-8`) | `default` (`false`; `true` makes it `LANG`), `present` | `/etc/locale.gen` and `locale-gen` (Debian, Ubuntu), a langpack (RHEL family), nothing (Alpine) |
 
 Every kind also takes `timeout` (`10m`), `retries` (`0`) and `delay` (`5s`); see
 [waitFor, retries and delay](#waitfor-retries-and-delay).
@@ -684,3 +685,61 @@ point, a `directory` at it (the file system's top), and a mount below it. A file
 `/data/www/index.html` is written on the mounted disk, never under it. Swap has no mount point; its
 line is a `lineInFile "/etc/fstab"`. A mount point or a word of the line holding white space, `#`
 or `\`, a negative `dump` or `passno`, and `mounted = true` with `present = false` are `E0302`.
+
+### locale
+
+A `locale` makes a locale available on the host; with `default = true` it is also the host's
+`LANG`:
+
+```fettle
+package "locales"
+
+locale "en_CA.UTF-8"
+  default = true
+
+locale "fr_CA.UTF-8"
+```
+
+A locale is there when `locale -a` lists it, which writes the character set in lower case without
+punctuation (`en_CA.utf8`); a `LANG` written either way is in sync. How it is made depends on the
+family:
+
+| Family | The locale | Its data |
+|---|---|---|
+| Debian, Ubuntu | a line of `/etc/locale.gen`, then `locale-gen` | the package `locales` |
+| RHEL, Fedora, Rocky, Alma | checked only: it comes with its language's package | `glibc-langpack-en` for every `en_*` |
+| Alpine | nothing to make: musl takes every name | none |
+
+On Debian and Ubuntu the locale's line in `/etc/locale.gen` is uncommented, or added with the
+character set `/usr/share/i18n/SUPPORTED` gives the name, and `locale-gen` runs; the change fails
+if the locale is still not listed after it. A name SUPPORTED does not hold cannot be planned, and
+where it holds the name in another case or without the dash (`en_CA.utf8`), the error says how it
+is written there. The images of both lack the package `locales`: declare it before the locale,
+which then plans `(locales is not installed yet)` and is made in the same run. On the RHEL family
+the kind installs nothing; `package "glibc-langpack-fr"` before `locale "fr_CA.UTF-8"` brings it,
+and the locale plans `(glibc-langpack-fr is not installed yet)`. The C library's own `C`, `POSIX`
+and `C.UTF-8` are there on every family.
+
+The default is the `LANG=` line of `/etc/default/locale` on Debian and Ubuntu (on Ubuntu a link to
+`/etc/locale.conf`, which stays a link), of `/etc/locale.conf` on the RHEL family, and of
+`/etc/profile.d/10-fettle-locale.sh` on Alpine, read by a login shell before Alpine's own
+`20locale.sh`. The file's other lines, such as `LC_TIME=`, stay as they are. The file is written
+directly: `localectl set-locale` would clear every variable it is not given, and needs
+`systemd-localed` running. A new default takes effect at the next login. A host has one default:
+two locales declared `default = true` cannot be planned. On an Ubuntu host that already has
+`locales`, the example plans:
+
+```text
+  + locale en_CA.UTF-8                              LANG C.UTF-8 -> en_CA.UTF-8
+  + locale fr_CA.UTF-8
+```
+
+A locale already made whose only change is the default is a `~` line.
+
+`present = false` comments the locale's line out of `/etc/locale.gen` and runs `locale-gen`, which
+makes the others again. On the RHEL family a locale that is there cannot be removed alone, as its
+langpack holds every locale of its language: declare the package `present = false` instead. On
+Alpine there is nothing to remove.
+
+A name that is not a locale's is `E0350`; `default = true` with `present = false` is `E0351`; and
+`present = false` on `C`, `POSIX` or `C.UTF-8` is `E0352`.

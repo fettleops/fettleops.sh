@@ -165,3 +165,4 @@ server {
 | `hostname: name=web1` | `hostname "web1"`; `/etc/hosts` is a `lineInFile` in both ([hostname](/reference/plan-and-apply/#hostname-and-timezone)) |
 | `timezone: name=Europe/Paris` | `timezone "Europe/Paris"` |
 | `mount: path=/data src=/dev/vdb fstype=ext4 state=mounted` | `mount "/data"` with `src = "/dev/vdb"` and `fstype = "ext4"`; `state=unmounted` is `mounted = false`, `absent` is `present = false` ([mount](/reference/plan-and-apply/#mount)) |
+| `community.general.locale_gen: name=en_CA.UTF-8`, then `localectl set-locale LANG=en_CA.UTF-8` | `locale "en_CA.UTF-8"` with `default = true`, on Debian, Ubuntu, the RHEL family and Alpine ([locale](/reference/plan-and-apply/#locale)) |
