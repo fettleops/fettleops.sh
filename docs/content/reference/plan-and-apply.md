@@ -184,6 +184,24 @@ A host's packages are probed in one command, and those next to each other instal
 transaction; the package index is refreshed at most once a run. Packages come after every
 `aptRepository`, and a changed repository refreshes the index itself.
 
+A package the host's repositories do not hold cannot be planned: `package "epel-release"` on a
+Fedora host is `x`, with ``there is no package `epel-release` in the host's repositories``. So is
+`version = "latest"` of such a package, an exact `version` they do not hold (``there is no version
+`2.6.0` of package `caddy` ...``; dnf takes a version without its release), and an apt virtual
+package, which no version installs. The exception is a package something earlier in the order may
+still add: an `aptRepository`, another `package` (installing `epel-release` adds EPEL), a
+`command`, or a `file`, `download`, `lineInFile` or `blockInFile` under `/etc/apt/`,
+`/etc/yum.repos.d/` or `/etc/apk/repositories`. While one of those is still to apply, the package
+plans as `install (not in the repositories yet)`; the apply installs it in its own transaction
+after them and probes it again first, and a package still missing then fails with the same
+reason.
+
+On apt and apk the probe reads the local index, so its answer holds only for a fresh one. When the
+index is older than `refresh` and the install refreshes it first, a package it lacks plans as
+`install (not in the index yet; it is refreshed first)`, and the package manager has the last
+word. Once a resource that may add a repository has changed in the run, the index is refreshed
+again before such a package installs.
+
 When another process holds the package manager's lock, as unattended-upgrades does for minutes
 on a freshly booted Ubuntu, each install, removal and index refresh waits for it for half the
 resource's `timeout`: five minutes by default, 15 minutes with `timeout = 30m`. A lock still held
