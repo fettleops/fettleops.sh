@@ -209,6 +209,8 @@ web1, web2, db1: done in 6 s. 2 changed, 1 failed, 0 unreachable. 1 host not run
 - Every resource has a `timeout` field (`timeout = 30m`; ten minutes by default) bounding its change
   and each action on it. One that runs longer is `timed out`, and as its session cannot be trusted,
   the rest of that host is skipped.
+- A resource's `retries` tries a failed change or action again, `delay` apart; `timeout` bounds
+  each try (see [waitFor, retries and delay](#waitfor-retries-and-delay)).
 
 `--max-failures` and `--stop-on-failure` are `apply`'s alone: a plan applies nothing, so `plan`
 refuses them (exit status 2).
@@ -233,6 +235,10 @@ refuses them (exit status 2).
 | `aptRepository` | name | `uris`, `suites`, `components`, `architectures`, `key` (URL), `keySha256`, `present` | apt (a deb822 `.sources` file and its key) |
 | `cron` | name | `schedule`, `command` (both needed unless `present = false`), `user` (`root`), `environment` (`{string: string}`), `present` | a file in `/etc/cron.d` (Vixie cron, cronie), or the user's crontab (BusyBox crond) |
 | `gitCheckout` | path | `repo`, `revision` (a full commit SHA-1; both required), `owner`, `group`, `depth`, `present` | `git` |
+| `waitFor` | `port <n>`, an `http://` or `https://` URL, or an absolute path | `address` (a port's host, `127.0.0.1`), `status` (a URL's, any 2xx), `contains`; `timeout` is `5m`, `delay` `1s` | `bash`, `/proc/net/tcp` or `nc` for a port; `curl` or `wget` for a URL |
+
+Every kind also takes `timeout` (`10m`), `retries` (`0`) and `delay` (`5s`); see
+[waitFor, retries and delay](#waitfor-retries-and-delay).
 
 A host's packages are probed in one command, and those next to each other install in one
 transaction; the package index is refreshed at most once a run. Packages come after every
@@ -356,6 +362,91 @@ accept`, or `its output holds ERROR`) with the last lines of standard error, or 
 the text. A command that handles a secret shows none of its output. A status outside 0 to 255 or an
 empty list is E0293 and an empty `failIfOutputHas` E0294, at `fettle check` when written out and at
 plan when computed. `unless` and `onlyIf` take neither: their status is their answer.
+
+### waitFor, retries and delay
+
+`waitFor` waits for a condition on the host before what follows it runs, and changes nothing. Its
+title says what to wait for:
+
+```fettle
+service "postgresql"
+  running = true
+
+waitFor "port 5432"
+
+waitFor "http://localhost:8000/health"
+  contains = "ok"
+  timeout = 2m
+
+waitFor "/run/app/app.sock"
+```
+
+| Title | Holds when | Fields |
+|---|---|---|
+| `port 5432` | the port takes a TCP connection | `address` (`127.0.0.1`) |
+| `http://…` or `https://…` | the URL answers with a 2xx status | `status` (one exact status), `contains` |
+| `/path` | the path exists | `contains` (the file holds the text) |
+
+`contains` is one line of text, matched as written. A condition that already holds is in sync. One
+that does not plans a wait, which the summary counts apart from changes:
+
+```
+web1 (debian 12, amd64)
+  ~ service postgresql                              start
+  ~ waitFor port 5432                               (wait up to 5m)
+
+Plan: 1 host; 0 to create, 1 to change, 0 to remove, 0 actions. 1 condition to w
+ait for.
+```
+
+At apply the condition is probed again every `delay` (one second unless set) until it holds, when
+the progress line says `waited` and nothing counts as changed, or until its `timeout` (five minutes
+unless set) has passed. A wait that times out fails with what the last probe saw, and stops that
+host, since what follows it expects the condition met:
+
+```
+failed: web1 waitFor port 5432 (site.fettle:4:1): it did not hold within 5m: not
+hing took a connection on 127.0.0.1 port 5432
+```
+
+A port is tested by connecting with `bash`'s `/dev/tcp`. On a host without `bash` (BusyBox), a
+loopback port is found listening in `/proc/net/tcp` and `/proc/net/tcp6`; elsewhere `nc -z` is
+used. `timeout 5` bounds the connection where the host has `timeout`. A URL is fetched with `curl`,
+else `wget`, following redirects, for at most ten seconds. A host with none of these tools cannot
+be planned, unless a `package`, `command` or `archive` before the wait is still to apply. The wait
+then plans as `(curl or wget is not installed yet; wait up to 5m)`.
+
+`fettle check` refuses a title that is none of the three forms (E0296), a field its form does not
+take, such as `status` on a port or `retries` on any `waitFor` (E0297), and a `status` outside 100
+to 599, an empty or multi-line `contains` or an `address` holding a space (E0298).
+
+Any resource can be tried again when its change fails, with `retries` and `delay`:
+
+```fettle
+command "migrate"
+  run = cmd"/srv/app/bin/migrate"
+  unless = cmd"/srv/app/bin/migrate --check"
+  retries = 3
+  delay = 10s
+```
+
+After a failed try and its `delay` (five seconds unless set), the resource is probed again. If the
+probe finds it as declared, it counts as changed. If it still differs, it is tried again, up to
+`retries` more times (`0` by default). The actions a trigger runs are retried the same way, and
+resources applied together, such as packages in one transaction, are retried together with the
+largest `retries` and `delay` among them. `timeout` bounds each try, and a try that runs past it is
+not tried again. The plan does not mention retries. The apply prints each failed try, and a
+resource that fails every time reports the last try's error:
+
+```
+web1  retry   command migrate: try 1 of 4 failed (a command failed, exited with
+status 1); again in 10s
+web1  changed command migrate
+```
+
+`retries` is 0 or more (E0298). fettle has no `until`: a command whose success is another
+program's answer runs that program as its last step (`run = sh"migrate && check"`), or reads its
+own output with `failIfOutputHas`; waiting for a condition is a `waitFor` after the command.
 
 ### directory with a source
 
