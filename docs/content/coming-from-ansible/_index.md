@@ -173,3 +173,4 @@ server {
 | `rpm_key: key=https://…` | the `key` of the `rpmRepository` it signs: fetched, pinned by `keySha256` and imported with `rpm --import`; `state: absent` is a `command` running `rpm -e gpg-pubkey-<keyid>` |
 | `apt_repository`, `apt_key` | `aptRepository` with `uris`, `suites`, `components`, `key` and `keySha256` |
 | `mount: path=/data src=/dev/vdb fstype=ext4 state=mounted` | `mount "/data"` with `src = "/dev/vdb"` and `fstype = "ext4"`; `state=unmounted` is `mounted = false`, `absent` is `present = false` ([mount](/reference/plan-and-apply/#mount)) |
+| `community.general.locale_gen: name=en_CA.UTF-8`, then `localectl set-locale LANG=en_CA.UTF-8` | `locale "en_CA.UTF-8"` with `default = true`, on Debian, Ubuntu, the RHEL family and Alpine ([locale](/reference/plan-and-apply/#locale)) |
