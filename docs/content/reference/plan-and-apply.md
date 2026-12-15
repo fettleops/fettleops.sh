@@ -232,7 +232,7 @@ refuses them (exit status 2).
 | `archive` | path (the kept archive) | `url` or `source`, `sha256`, `into` (both required), `creates`, `owner`, `group`, `stripComponents` (`0`) | `tar` with `gzip`, `xzcat` or `bzip2`, or `unzip`; `curl` or `wget` for a `url` |
 | `package` | name | `present`, `version` (exact or `latest`), `refresh` (index age, `1h`) | apt (Debian, Ubuntu), dnf (RHEL family, Fedora), apk (Alpine) |
 | `upgrade` | mode: `safe` or `full` | `refresh` (index age, `1h`); `timeout` is `1h` | apt, dnf, apk, as for `package` |
-| `service` | name | `running`, `enabled`; actions `start`, `stop`, `restart`, `reload` | systemd, OpenRC |
+| `service` | name (and `user`) | `running`, `enabled`, `masked` (systemd), `user` (the user's own systemd manager); actions `start`, `stop`, `restart`, `reload` | systemd, OpenRC |
 | `aptRepository` | name | `uris`, `suites`, `components`, `architectures`, `key` (URL), `keySha256`, `present` | apt (a deb822 `.sources` file and its key) |
 | `rpmRepository` | id | `description` (the id), `baseurl`, `metalink` or `mirrorlist` (one needed), `enabled` (`true`), `gpgcheck` (`true`), `repoGpgcheck` (`false`), `key` (URL), `keySha256`, `present` | dnf (a `.repo` file in `/etc/yum.repos.d` and its key, imported with `rpm --import`) |
 | `cron` | name | `schedule`, `command` (both needed unless `present = false`), `user` (`root`), `environment` (`{string: string}`), `present` | a file in `/etc/cron.d` (Vixie cron, cronie), or the user's crontab (BusyBox crond) |
@@ -276,6 +276,80 @@ then fails the resource with the manager's own message. apt waits through
 `-o DPkg::Lock::Timeout` (apt 1.9.11 and later: Debian 11, Ubuntu 20.04), apk through `--wait`,
 and dnf waits for its own lock. An `upgrade` waits for half its own `timeout`, 30 minutes by
 default. `--host-timeout` bounds the whole host, the wait included.
+
+### service
+
+`running` and `enabled` are the unit's state on systemd, and on OpenRC its state and its place in
+the `default` runlevel. A field left out is left as the host has it.
+
+**Unit files and drop-ins are files.** fettle runs `systemctl daemon-reload` itself: once a
+`file`, `directory`, `symlink`, `download`, `lineInFile`, `blockInFile` or `replaceInFile` changes
+anything under `/etc/systemd/system`, `/run/systemd/system` or the `lib` unit directories, the
+next `service` reloads systemd before it starts, stops or restarts anything, and one reload
+serves every unit file written before it. The plan shows it on that service
+(`~ service app daemon-reload`). A changed `[Service]` section takes effect at the next start, so
+the drop-in triggers a restart:
+
+```fettle
+directory "/etc/systemd/system/app.service.d"
+
+val limits = file "/etc/systemd/system/app.service.d/limits.conf"
+  content = "[Service]\nLimitNOFILE=65536\n"
+
+service "app"
+  running = true
+  enabled = true
+  on limits -> restart
+```
+
+A unit file that no `service` follows is read at systemd's next reload or boot; a `service` of the
+unit, even with no fields (a timer's, say), reloads it.
+
+**`masked = true`** masks the unit and stops it (`systemctl mask --now`), so nothing starts it,
+not a dependency and not a package's scripts; it plans as `~ service cups stop, mask`. With
+`masked = true`, `running = true` or `enabled = true` is error `E0410`; `enabled = false` beside it
+also removes the unit's links. A unit masked on the host and declared running or enabled cannot be
+planned unless the service says `masked = false`, which unmasks it first:
+
+```fettle
+service "cups"
+  masked = true
+
+service "chrony"
+  masked = false
+  running = true
+  enabled = true
+```
+
+The mask is a link to `/dev/null` at `/etc/systemd/system/<unit>`, so systemctl refuses to mask
+a unit whose own file is there; mask a vendor's unit, and remove one of your own with
+`present = false`. OpenRC has no masking: `masked = true` on an OpenRC host cannot be planned,
+and `masked = false` holds there as written.
+
+**A user's own services.** `user = "ana"` manages the unit in ana's systemd manager
+(`systemctl --user`, as Ansible's `scope: user`), its files under `/etc/systemd/user` or ana's
+`~/.config/systemd/user`, which reload ana's manager as unit files reload the system's. A user's
+manager runs only while the user is logged in or lingers, so fettle makes the user linger
+(`loginctl enable-linger ana`) and starts the manager; lingering is never turned off. The user
+is part of the resource's name, so one unit is declared for the system and for several users:
+
+```fettle
+user "ana"
+
+service "syncthing"
+  user = "ana"
+  running = true
+  enabled = true
+```
+
+```
+ + user ana
+ ~ service syncthing "ana" linger, start, enable (user not created yet)
+```
+
+Until the manager runs, the unit's state cannot be read, so the plan sets every declared field and
+says why. A user's service needs systemd's PAM module, `libpam-systemd` on Debian and Ubuntu
+(server installs have it; minimal container images may not), and cannot be planned on OpenRC.
 
 ### aptRepository and rpmRepository
 

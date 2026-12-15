@@ -172,4 +172,8 @@ server {
 | `rpm_key: key=https://…` | the `key` of the `rpmRepository` it signs: fetched, pinned by `keySha256` and imported with `rpm --import`; `state: absent` is a `command` running `rpm -e gpg-pubkey-<keyid>` |
 | `apt_repository`, `apt_key` | `aptRepository` with `uris`, `suites`, `components`, `key` and `keySha256` |
 | `mount: path=/data src=/dev/vdb fstype=ext4 state=mounted` | `mount "/data"` with `src = "/dev/vdb"` and `fstype = "ext4"`; `state=unmounted` is `mounted = false`, `absent` is `present = false` ([mount](/reference/plan-and-apply/#mount)) |
+| `systemd_service: name=cups masked=yes` | `service "cups"` with `masked = true`, which also stops it; `masked = false` unmasks ([service](/reference/plan-and-apply/#service)) |
+| `systemd_service: daemon_reload=yes` after a unit file changes | nothing: fettle reloads systemd once, before the next `service`, after any unit file or drop-in it writes |
+| a drop-in with `copy`, then `daemon_reload` and a restart handler | a `file` under `/etc/systemd/system/<unit>.d/`, and `on dropin -> restart` on the `service` |
+| `systemd_service: scope=user` with `become_user: ana` | `user = "ana"` on the `service`; ana lingers (`loginctl enable-linger`) so the manager runs without a login |
 | `community.general.locale_gen: name=en_CA.UTF-8`, then `localectl set-locale LANG=en_CA.UTF-8` | `locale "en_CA.UTF-8"` with `default = true`, on Debian, Ubuntu, the RHEL family and Alpine ([locale](/reference/plan-and-apply/#locale)) |
