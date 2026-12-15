@@ -910,7 +910,7 @@ authorizedKey "ubuntu"
 | `present` | `true` | `false` removes every line of the key |
 
 The title is the user, and the user's home comes from the host, not from a guess. A key is its
-user, its type and its base64: a different comment or different `options` rewrite the key's line
+user and its fingerprint: a different comment or different `options` rewrite the key's line
 in place, and a later copy of the key is removed. A new key is added at the end of the file. Other
 keys, comments and blank lines are never touched and keep their order, and a file with CRLF line
 ends gets CRLF lines.
@@ -928,8 +928,17 @@ then says `key added (no user deploy yet)`.
 
 A `user` with `authorizedKeys` owns the whole file and replaces it on every run, so an
 `authorizedKey` of the same user's default file is an error: declare its keys in one place or the
-other. The plan names a key `authorizedKey deploy "ssh-ed25519 AAAA…"` and says `key added`,
-`key changed`, `key removed` or `ownership and modes`.
+other.
+
+The plan names a key as `ssh-keygen -l` and sshd's `Accepted publickey` log line do: by its
+SHA-256 fingerprint, whole, so you can find it in the log, then its comment in parentheses when
+the line has one, and before them the file when `path` names another:
+
+```text
+authorizedKey ci SHA256:Cb8JLjGLBnK0fP0Xkpke2tZbgLMEMTvNSnO6b9PKhuA (ci@build)
+```
+
+The plan says `key added`, `key changed`, `key removed` or `ownership and modes`.
 
 ### sysctl
 
