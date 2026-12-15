@@ -11,18 +11,21 @@ fettle check [<vault options>] [dir]
 fettle fmt [--check] [files or directories…]
 fettle graph --facts <fixture.json> --host <name> [--ssh-config f]
     [<vault options>] [dir]
+fettle roles [dir]
 fettle facts --local [--json]
 fettle facts <host> [--json] [--dir d] [--ssh-config f] [--known-hosts f]
     [--accept-new]
 fettle trust <host> [--yes] [--dir d] [--ssh-config f] [--known-hosts f]
-fettle plan <targets> [--parallel n] [--host-timeout d] [--dir d]
-    [--ssh-config f] [--known-hosts f] [--accept-new] [<vault options>]
-fettle plan --local [--host <name>] [--host-timeout d] [<vault options>] [dir]
-fettle apply <targets> [--yes] [--parallel n] [--max-failures n]
-    [--stop-on-failure] [--host-timeout d] [--dir d] [--ssh-config f]
-    [--known-hosts f] [--accept-new] [<vault options>]
-fettle apply --local [--host <name>] [--yes] [--stop-on-failure]
+fettle plan <targets> [--only names] [--skip names] [--parallel n]
+    [--host-timeout d] [--dir d] [--ssh-config f] [--known-hosts f]
+    [--accept-new] [<vault options>]
+fettle plan --local [--host <name>] [--only names] [--skip names]
     [--host-timeout d] [<vault options>] [dir]
+fettle apply <targets> [--only names] [--skip names] [--yes] [--parallel n]
+    [--max-failures n] [--stop-on-failure] [--host-timeout d] [--dir d]
+    [--ssh-config f] [--known-hosts f] [--accept-new] [<vault options>]
+fettle apply --local [--host <name>] [--only names] [--skip names] [--yes]
+    [--stop-on-failure] [--host-timeout d] [<vault options>] [dir]
 fettle run <targets> [--become] [--parallel n] [--max-failures n]
     [--host-timeout d] [--dir d] [--ssh-config f] [--known-hosts f]
     [--accept-new] [<vault options>] -- <command> [args…]
@@ -127,6 +130,19 @@ each resource in the order it would run, the edges that order it, and the trigge
 fettle graph --facts debian12.json --host web1 .
 ```
 
+## roles
+
+`roles` lists the roles the project applies, under the target of each `apply`, each role with the
+roles it calls indented below it. These are the names `--only` and `--skip` take. No host is
+reached, so a role called only on some hosts (inside an `if`) is listed too.
+
+```
+apply web
+  nginx
+    tls
+  backups
+```
+
 ## facts
 
 `facts --local` runs the facts script on this machine and prints its facts; `--json` prints them in
@@ -153,6 +169,60 @@ and how a run proceeds are in [plan and apply](/reference/plan-and-apply/).
 (`web,db`), and exclusions written `!name`, alone or after a `:` (`web:!web2`, `all !db1`). The hosts
 run in the order the inventory declares them, each once. A name the inventory does not have, a group
 with no host, or a selection that excludes every host is a usage error naming the word.
+
+### Part of a program
+
+`--only` and `--skip` plan and apply part of the program, the way `ansible-playbook --tags` and
+`--skip-tags` do. Nothing is declared for it: the names are the program's own roles, which
+[`fettle roles`](#roles) lists.
+
+```sh
+fettle plan web --only nginx
+fettle apply web --only nginx,php
+fettle apply web --skip backups
+fettle apply web --only nginx --skip tls
+fettle apply web --only 'file /etc/hosts'
+```
+
+- **A role** stands for every resource it declares and every role it calls, at any depth, each time
+  it is called. Where two modules have a role of one name, the name means both; `ufw.allow` is the
+  one in the module or package `ufw`.
+- **A resource** is written as the plan shows it, kind and title in one quoted argument. A title
+  that holds several resources (the lines of a file) means all of them.
+- Both options take a comma list and may be repeated. A resource runs to the end of its argument,
+  so it comes last in a list. `--skip` takes away from what `--only` names, or from the whole
+  program. A resource that two roles declare stays selected while either role is.
+- The whole program is still checked and evaluated, so a selection never changes a value.
+
+The summary counts what was left out, and the exit status is that of the selected part alone: a
+`plan` whose selected resources are as declared exits 0.
+
+**What a selected resource needs.** Nothing more is applied than was asked for. When the plan
+changes a resource that comes after an unselected one which is out of date, or runs an action on
+it, a line marked `?` says so:
+
+```
+web1 (debian 12, amd64)
+  + file /etc/nginx/conf.d/a.conf                   9 lines
+  ? package nginx                                   needed, but not selected: wo
+uld be created (install 1.22.1-9)
+
+Plan: 1 host; 1 to create, 0 to change, 0 to remove, 0 actions. 6 resources not
+ selected.
+```
+
+A resource that cannot be made without the unselected one (a file whose directory is not on the
+host) cannot be planned, and the plan names what to select.
+
+**Actions.** A selected change still runs the action it triggers on a resource `--only` does not
+name: `--only 'file /etc/nginx/conf.d/a.conf'` reloads nginx. On a resource that `--skip` names the
+action is not run but stays pending, and the next run that selects the resource runs it. Actions
+an earlier run left pending on unselected resources stay pending too. The plan shows both with `?`.
+
+**Names that match nothing.** A role the program does not apply is a usage error (exit status 2)
+that suggests the nearest name. A name that matches on some of the hosts and not on others is fine;
+one that matches on none of the hosts planned, or a selection that leaves nothing, is an error
+(exit status 1), and `apply` then changes nothing.
 
 ## run
 

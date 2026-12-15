@@ -37,6 +37,7 @@ Plan: 2 hosts; 4 to create, 1 to change, 0 to remove, 2 actions.
 | `>` | runs an action a trigger asked for, or a command its guards say will run |
 | `!` | a command that runs every time |
 | `x` | a resource that cannot be planned |
+| `?` | something a run of [part of the program](/reference/command-line/#part-of-a-program) leaves undone that bears on it |
 
 A secret is shown as `(secret)`, never its content. Every script, the facts' among them, runs as
 root the way the host's `become` says, or as the login user where it has none.
