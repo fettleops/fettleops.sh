@@ -58,7 +58,8 @@ A probe that cannot run at all (status 126 or 127), or a part that stops (`fail`
 resource unplanned with that reason. The exception is a probe whose program a `package`, `command`
 or `archive` before it, and still to apply, may install: it plans as
 `~ ufwAllow OpenSSH (ufw is not installed yet)` and is probed again at apply, failing in the same
-words if it still cannot run. So `package "ufw"` declared above the resources of a kind that runs
+words if it still cannot run, or with ``ufw is not installed, and `package ufw` failed`` when the
+package did. So `package "ufw"` declared above the resources of a kind that runs
 `ufw` lets one run install it and use it. Write the probe as the program itself
 (`cmd"ufw status"`), not as a pipe, whose status is its last program's and hides a missing first
 one. A `command`'s `unless` and `onlyIf` wait the same way.
