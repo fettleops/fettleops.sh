@@ -124,7 +124,7 @@ run = match site.email
 
 `x is pattern` is true where the pattern matches `x`: `host.distro is Debian(_)`,
 `host.init is Systemd`, `site.email is none`, `port is 80 | 443`. It binds more tightly than `==`,
-`&&` and `||`, so `host.distro is Ubuntu(_) && host.cpu is Amd64` needs no parentheses. Its pattern
+`&&` and `||`, so `host.distro is Ubuntu(_) && host.arch is Amd64` needs no parentheses. Its pattern
 binds no names (E0238): write `_` for a part it does not test, or use `match` to take a value out.
 
 ## assert

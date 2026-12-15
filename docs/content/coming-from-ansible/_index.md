@@ -146,6 +146,16 @@ server {
 | Ansible Vault | a `.vault` file and `secret.vault(file, name)` ([secrets in a vault](/reference/vault/)) |
 | inventory | `group` and `host` declarations, with `connect` settings ([reaching a host](/reference/reaching-a-host/)) |
 | `become: true` | `become = Sudo` (or `SudoPassword`, `Doas`) on a `connect`, group or host |
+| `ansible_facts`, `setup` | `host`, with typed fields ([host facts](/reference/facts/)); `fettle facts <host>` prints them |
+| `ansible_distribution`, `ansible_os_family` | `host.distro`, taken apart with `match` or tested as `host.distro is Ubuntu(_)` |
+| `ansible_default_ipv4.address`, `ansible_default_ipv4.interface` | `host.ipv4` and `host.defaultInterface`, each a `string?`: `host.ipv4.orElse("127.0.0.1")` |
+| `ansible_all_ipv4_addresses`, `ansible_all_ipv6_addresses` | `host.allIpv4`, `host.allIpv6`, without link-local addresses |
+| `ansible_eth1.ipv4.address`, `ansible_interfaces` | `host.interface("eth1").ipv4`; `host.interfaces.keys()` |
+| `ansible_mounts` filtered by `mount == '/'` | `host.mount("/")`, with `device`, `fstype`, `size` and `free` (`size_available`) |
+| `ansible_memtotal_mb`, `ansible_swaptotal_mb` | `host.memory`, `host.swap`, sizes that compare with `2GiB` |
+| `ansible_virtualization_type` | `host.vm` (the hypervisor) and `host.container`, each `none` where there is none |
+| `ansible_kernel`, `ansible_architecture` | `host.kernel`; `host.arch`, `Amd64` or `Arm64` |
+| `ansible_devices` | nothing: name the disk in the host's variables, by its `/dev/disk/by-id` path |
 | `command`/`shell` with `creates:`, `removes:` | `command "name"` with `run = cmd(…)` or `sh"…"`, and `creates`, `removes`, `unless` or `onlyIf` ([command](/reference/plan-and-apply/#command)) |
 | `failed_when: result.rc not in [0, 1]` | `okStatus = [0, 1]` on the `command` |
 | `failed_when: "'ERROR' in result.stdout"` | `failIfOutputHas = "ERROR"` on the `command` (standard output or standard error) |

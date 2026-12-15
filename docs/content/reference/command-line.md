@@ -130,7 +130,8 @@ fettle graph --facts debian12.json --host web1 .
 ## facts
 
 `facts --local` runs the facts script on this machine and prints its facts; `--json` prints them in
-the form of a fact fixture, so the output can be passed to `graph --facts`.
+the form of a fact fixture, so the output can be passed to `graph --facts`. Each is named as the
+program reads it, `host.ipv4` as `ipv4`; [Host facts](/reference/facts/) says what each one is.
 
 `facts <host>` gathers a host's facts over SSH, as its login user. `<host>` is a host of the
 inventory in `--dir` (the current directory by default), reached as its `connect` settings say

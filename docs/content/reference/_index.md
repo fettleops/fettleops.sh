@@ -10,6 +10,8 @@ weight: 20
   `become`.
 - [Plan and apply](/reference/plan-and-apply/) — what a plan shows, the resource kinds, how a run
   orders and applies them, rollouts, failure limits and timeouts.
+- [Host facts](/reference/facts/) — what a program can read of a host: its distribution, addresses,
+  disks and the rest.
 - [Custom kinds](/reference/custom-kinds/) — declaring a resource kind of your own with `kind`.
 - [Secrets in a vault](/reference/vault/) — sealed files of named secrets and the `vault` command.
 - [Built-in functions](/reference/functions/) — the methods on strings, lists, maps and paths, and
