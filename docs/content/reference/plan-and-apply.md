@@ -993,8 +993,51 @@ cannot be planned.
 With `owner` (and a root login), git runs as the owner, and `group` is given to the whole tree
 after every change. A host without `git` cannot be planned unless a package still to apply comes
 before the checkout; a checkout comes after a `package "git"` by itself, and after the directory of
-its path or above it. git never prompts: a private repository uses the owner's own SSH key and
-`known_hosts` (declare them as `file`s, the key a `secret`), and fettle forwards no agent.
+its path or above it.
+
+On a new host the owner is often made by the same run. The checkout comes after its `user`, and the
+plan shows the commit as `?` and adds `(user not created yet)`, since the branch or tag is read as
+that user; the apply reads it once the user is there.
+
+An owner the host does not have, with nothing before the checkout still to apply that may make it (a
+`user` of that name, another package than `git`, a `command`), cannot be planned.
+
+When the checkout is at the new user's own home (`home = "/srv/app"`), that
+home is made empty, without the files of `/etc/skel`, because fettle never checks out over files. A
+home made earlier keeps its files, and the checkout is refused.
+
+git never prompts, and fettle forwards no agent: a private repository is read with the owner's own
+SSH key and `known_hosts`. Declare them as `file`s, the key a `secret`:
+
+```fettle
+user "app"
+  home = "/var/lib/app"
+
+directory "/var/lib/app/.ssh"
+  owner = "app"
+  mode = 0o700
+
+file "/var/lib/app/.ssh/id_ed25519"
+  content = secret("deploy_key")
+  owner = "app"
+  mode = 0o600
+
+file "/var/lib/app/.ssh/known_hosts"
+  source = "files/known_hosts"
+  owner = "app"
+
+gitCheckout "/srv/app"
+  repo = "git@github.com:example/app.git"
+  branch = "main"
+  owner = "app"
+```
+
+A checkout comes after such files by itself: anything in the owner's `~/.ssh` but `authorized_keys`,
+its `~/.gitconfig`, `~/.config/git/config`, `~/.git-credentials`, `~/.config/git/credentials` and
+`~/.netrc`, and `/etc/ssh/ssh_known_hosts`. While one of them is still to apply and the repository
+cannot be read without it, the plan shows `?` and names what it waits for (`is
+not applied yet`). Keep them out of the checkout's own directory: a checkout whose path something
+before it puts files in cannot be planned.
 
 ### cron
 
