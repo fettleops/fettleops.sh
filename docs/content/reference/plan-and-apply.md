@@ -1065,6 +1065,19 @@ Fedora `python3` (`python3.12`), on Alpine `python3`. A host without it cannot b
 package still to apply comes before, and the message names the package. Python 3.8 is the oldest a
 `venv` takes: RHEL 8's `python3` is 3.6, so install `python3.12` there and name it.
 
+**Where to put it under SELinux.** On Fedora and the RHEL family, SELinux does not let systemd start
+a program that lies under `/srv`: the service fails with `status=203/EXEC` and `Permission denied`.
+Make the environment of a service under `/opt`, where programs may run. The application itself can
+stay in `/srv`:
+
+```fettle
+val env = venv "/opt/app"
+  requirements = "/srv/app/requirements.txt"
+  owner = "app"
+```
+
+The unit then runs `/opt/app/bin/gunicorn`, with `WorkingDirectory=/srv/app`.
+
 The environment is made anew, with all its packages, when its Python is gone or is another version
 than it was made with (after a release upgrade, say), or when `python` names another version:
 
