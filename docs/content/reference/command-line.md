@@ -212,7 +212,8 @@ Plan: 1 host; 1 to create, 0 to change, 0 to remove, 0 actions. 6 resources not
 ```
 
 A resource that cannot be made without the unselected one (a file whose directory is not on the
-host) cannot be planned, and the plan names what to select.
+host, a command whose program a package was to install) cannot be planned, and the plan says which
+resource `was left out of this run`.
 
 **Actions.** A selected change still runs the action it triggers on a resource `--only` does not
 name: `--only 'file /etc/nginx/conf.d/a.conf'` reloads nginx. On a resource that `--skip` names the
