@@ -173,7 +173,9 @@ server {
 | `apt: upgrade=yes` (or `safe`), `dnf: name='*' state=latest` | `upgrade "safe"` ([upgrade](/reference/plan-and-apply/#upgrade)) |
 | `apt: upgrade=dist` (or `full`) | `upgrade "full"` |
 | `apt: update_cache=yes cache_valid_time=3600` | `refresh = 1h` on a `package` or an `upgrade` (the default) |
-| `reboot_required` from `/var/run/reboot-required` | a `note:` line at the end of `fettle apply`; fettle never reboots |
+| `reboot:` under `when: reboot_required.stat.exists` | `reboot "if needed"`, which reads `/var/run/reboot-required`, `needs-restarting -r` or Alpine's kernel modules itself ([reboot](/reference/plan-and-apply/#reboot)); without it, a `note:` line at the end of `fettle apply` |
+| a handler `reboot: reboot_timeout=1200` | `reboot "on change"` with `on conf -> restart` and `timeout = 20m` |
+| `reboot: test_command=…` | a `waitFor` after the `reboot` |
 | `sysctl: name=net.ipv4.ip_forward value=1 sysctl_set=yes` | `sysctl "net.ipv4.ip_forward"` with `value = "1"`: the running value and a drop-in in `/etc/sysctl.d` ([sysctl](/reference/plan-and-apply/#sysctl)) |
 | `file: path=/srv/app state=directory recurse=yes owner=app group=app mode=u=rwX,g=rX,o=` | `directory "/srv/app"` with `owner`, `group`, `mode = 0o750` for the directories, `fileMode = 0o640` for the files (one that can be executed stays so, as with `X`) and `recurse = true`; what another resource declares keeps its own ([directory with recurse](/reference/plan-and-apply/#directory-with-recurse)) |
 | `acl: path=/srv/app entity=www etype=user permissions=rx` | a `command` with `run = cmd"setfacl -m u:www:rx /srv/app"` and an `unless` that reads `getfacl` |
