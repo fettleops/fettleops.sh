@@ -283,7 +283,7 @@ refuses them (exit status 2).
 | Kind | Title | Fields | Providers |
 |---|---|---|---|
 | `file` | path | `content` (string or secret) or `source`, `owner`, `group`, `mode`, `validate`, `present` | POSIX shell |
-| `directory` | path | `owner`, `group`, `mode`, `present`, `source` (a local tree to copy) with `fileMode`, `purge` (`false`) | POSIX shell |
+| `directory` | path | `owner`, `group`, `mode`, `present`, `source` (a local tree to copy) with `fileMode`, `purge` (`false`), `recurse` (`false`: `owner`, `group`, `mode` and `fileMode` for [all it holds](#directory-with-recurse)) | POSIX shell |
 | `symlink` | path | `target`, `present` | POSIX shell |
 | `lineInFile` | path and line | `line` (required), `replaces`, one of `insertAfter`, `insertBefore` and `atStart`, `validate`, `present` | POSIX shell and `awk` |
 | `blockInFile` | path and name | `name` (required), `block` (needed unless `present = false`), `comment` (`"#"`), `commentEnd`, one of `insertAfter`, `insertBefore` and `atStart`, `validate`, `present` | POSIX shell and `awk` |
@@ -708,6 +708,77 @@ plan under `- purge /srv/site`. It runs with the removals, after everything is c
 A `directory` declared itself below it is kept with all it holds. It refuses `/`, every directory
 directly under it, each `/home/<name>`, the shared directories of `/usr` and `/var`, and a
 directory an `archive` unpacks into.
+
+### directory with recurse
+
+`owner`, `group` and `mode` on a `directory` are those of the directory itself. With
+`recurse = true` they reach everything it holds on the host, whoever put it there:
+
+```fettle
+directory "/srv/app"
+  owner = "app"
+  group = "app"
+  recurse = true
+```
+
+To set modes too, give subdirectories and files each their own:
+
+```fettle
+directory "/srv/app"
+  owner = "app"
+  group = "app"
+  mode = 0o750
+  fileMode = 0o640
+  recurse = true
+```
+
+`mode` goes to the directory and every subdirectory, `fileMode` to every file, and one left out is
+left as it is. A file that can be executed stays so: `fileMode = 0o640` makes it 0750, adding an
+execute bit wherever there is a read bit, as `X` does in `chmod`. A `fileMode` that has an execute
+bit, such as `0o755`, is given to every file exactly. `mode = 0o644` is an error (E0512), since
+nobody could enter the subdirectories. Setuid, setgid and sticky bits stay as they are, except that
+`mode = 0o2750` adds setgid to every subdirectory.
+
+The plan counts what differs and names the first five entries:
+
+```text
+~ recurse /srv/app  40000 entries differ: owner of 40000, mode of 2
+    ~ /srv/app/bin  owner root -> app, mode 0755 -> 0750
+    ~ /srv/app/bin/run  owner root -> app, mode 0700 -> 0750
+    ~ /srv/app/config  owner root -> app
+    ~ /srv/app/config/app.ini  owner root -> app
+    ~ /srv/app/lib  owner root -> app
+    ~ and 39995 more
+```
+
+Only those entries are changed. `recurse` runs after everything the program puts in the directory (a
+`file`, an `archive` unpacked there, a `command` whose `creates` is there), so one apply is enough,
+and before what comes `after` the directory. A change runs `on app -> restart` like any change of
+the directory.
+
+**What another resource declares wins.** A `file "/srv/app/key"` with `owner = "root"` and
+`mode = 0o600` keeps both; a field it leaves out is the directory's. Some things are left whole:
+
+- a directory below with `recurse = true` of its own;
+- a `gitCheckout`, which has its own `owner` and `group`;
+- the `home` of a `user` other than the owner, and an `authorizedKey`'s `path`;
+- every `.ssh` directory, as `sshd` ignores keys with the wrong owner or mode;
+- any file system mounted below, with its mount point.
+
+**Links.** A symbolic link is given the owner itself and is never followed. A file that has another
+name outside the directory (a hard link) would change there too, so the plan refuses it and names
+it: copy the file, or remove one of the links.
+
+**Setuid programs.** A file that gets another owner or group loses its setuid and setgid bits. The
+plan lists such files first, with `loses setuid`. Declare the file itself to give it the bit.
+
+`recurse` refuses the directories that the system or several programs share (E0511): `/`, `/etc`,
+`/home`, `/opt`, `/srv`, `/usr`, `/var` and the others of the system directly under `/`; anything in
+`/bin`, `/boot`, `/dev`, `/lib`, `/proc`, `/sbin` or `/sys`; the shared directories of `/usr` and
+`/var`; and `/etc/ssh`, `/etc/pam.d` and `/etc/sudoers.d`. `/srv/app`, `/data` and `/home/ana` are
+fine. If a program keeps writing files there as another user, every plan finds them again; run that
+program as the owner. Hand over a tree only when nobody untrusted is changing it at that moment, as
+with `chown -R`.
 
 ### archive
 

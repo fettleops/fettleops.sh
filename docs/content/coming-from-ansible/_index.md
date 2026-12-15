@@ -175,6 +175,12 @@ server {
 | `apt: update_cache=yes cache_valid_time=3600` | `refresh = 1h` on a `package` or an `upgrade` (the default) |
 | `reboot_required` from `/var/run/reboot-required` | a `note:` line at the end of `fettle apply`; fettle never reboots |
 | `sysctl: name=net.ipv4.ip_forward value=1 sysctl_set=yes` | `sysctl "net.ipv4.ip_forward"` with `value = "1"`: the running value and a drop-in in `/etc/sysctl.d` ([sysctl](/reference/plan-and-apply/#sysctl)) |
+| `file: path=/srv/app state=directory recurse=yes owner=app group=app mode=u=rwX,g=rX,o=` | `directory "/srv/app"` with `owner`, `group`, `mode = 0o750` for the directories, `fileMode = 0o640` for the files (one that can be executed stays so, as with `X`) and `recurse = true`; what another resource declares keeps its own ([directory with recurse](/reference/plan-and-apply/#directory-with-recurse)) |
+| `acl: path=/srv/app entity=www etype=user permissions=rx` | a `command` with `run = cmd"setfacl -m u:www:rx /srv/app"` and an `unless` that reads `getfacl` |
+| `file: attributes=+i` (`chattr`) | a `command` with `run = cmd"chattr +i /etc/app.conf"` and an `unless` that reads `lsattr` |
+| `capabilities: path=/srv/app/bin/app capability=cap_net_bind_service+ep` | a `command` with `run = cmd"setcap cap_net_bind_service+ep /srv/app/bin/app"` and an `unless` that reads `getcap`, after the `directory` whose `recurse` reaches the file, as a new owner clears them |
+| `file: state=hard src=/srv/a dest=/srv/b` | a `command` with `run = cmd"ln /srv/a /srv/b"` and `unless = sh"[ /srv/a -ef /srv/b ]"`, or a `symlink` |
+| `file: state=touch` | a `file` with no `content` is made empty when it is missing; to set the time on every run, a `command` with `run = cmd"touch /srv/app/stamp"` |
 | `lineinfile: regexp=… insertafter=… insertbefore=…` | `lineInFile` with `replaces`, `insertAfter` or `insertBefore`, each matched against whole lines; `insertbefore: BOF` is `atStart = true`, and `insertafter: EOF` the default ([lineInFile](/reference/plan-and-apply/#lineinfile)) |
 | `lineinfile: regexp='^(\s*)X' line='\1Y' backrefs=yes` | `replaceInFile` with `pattern = re"^(\s*)X.*$"` and `replacement = indent -> "${indent}Y"`; nothing matching leaves the file alone, as `backrefs` does ([replaceInFile](/reference/plan-and-apply/#replaceinfile)) |
 | `replace: regexp=… replace=… after=… before=…` | `replaceInFile` with `pattern`, `replacement` (a string, or a function of the groups for `\1`), `onlyAfter` and `onlyBefore` |
