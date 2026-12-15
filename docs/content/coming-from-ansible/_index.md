@@ -165,6 +165,9 @@ server {
 | `uri: url=… status_code=200` with `retries`/`until` as a health check | `waitFor "http://localhost:8000/health"`, with `status = 200` and `contains = "ok"` ([waitFor](/reference/plan-and-apply/#waitfor-retries-and-delay)) |
 | `ansible-playbook --check --diff` | `fettle plan` |
 | `ansible-playbook` | `fettle apply` |
+| `--tags nginx`, `--skip-tags backups` | `--only nginx`, `--skip backups`: the names are roles, and nothing is tagged ([part of a program](/reference/command-line/#part-of-a-program)) |
+| `--list-tags` | `fettle roles` |
+| `tags:` on one task | `--only 'file /etc/hosts'` names one resource; to rerun several together, put them in a role |
 | `ansible web -m command -a …` | `fettle run web -- …` |
 | `serial`, `max_fail_percentage` | `rollout = Batches(size = …, maxFailures = …)` and `--max-failures`, a count of hosts rather than a percentage |
 | `apt: upgrade=yes` (or `safe`), `dnf: name='*' state=latest` | `upgrade "safe"` ([upgrade](/reference/plan-and-apply/#upgrade)) |
