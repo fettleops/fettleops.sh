@@ -42,7 +42,7 @@ jobs:
       # docs/grammars/ highlights the site's fettle and template fences with copies of the grammars
       # in fettle's own grammars/, which are canonical. A copy that drifted would colour the site by
       # a language fettle no longer speaks, so the build fails until it is copied over again.
-      - name: Check out fettle's grammars and the example the site quotes
+      - name: Check out fettle's grammars, the examples and the synopsis the site quotes
         uses: actions/checkout@v6
         with:
           repository: fettleops/fettle
@@ -52,6 +52,7 @@ jobs:
             grammars
             examples/ubuntu-vps
             examples/rhel-vps
+            tests/golden
 
       # Every line of a code block fits an 80-column terminal: a long command is split with `\`,
       # and long output is shown wrapped at column 80, as the terminal shows it.
@@ -81,6 +82,16 @@ jobs:
           roles/gunicorn.conf.py.tmpl roles/nginx-site.conf.tmpl
           roles/pg-backup.sh.tmpl roles/sshd-hardening.conf.tmpl
           roles/sshd.jail.tmpl
+
+      # The command line page's synopsis lists every form of every command. fettle's
+      # tests/golden/synopsis.txt holds the forms `fettle --help` prints, and fettle's own tests
+      # hold the two equal, so a command or option added to fettle fails the build until the page
+      # lists it.
+      - name: Check the synopsis lists every form fettle prints
+        run: >
+          python3 -I scripts/check-synopsis.py
+          docs/content/reference/command-line.md
+          fettle-src/tests/golden/synopsis.txt
 
       - name: Check the grammars have not drifted from fettle's
         run: |

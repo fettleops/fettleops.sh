@@ -133,6 +133,15 @@ verify it. Run `fettle plan web` again and it reports nothing to change.
 To try a program on your own machine without SSH, `fettle plan --local` plans the one host of the
 inventory against this machine's facts.
 
+## Editor support
+
+fettle's repository holds TextMate grammars for syntax highlighting in
+[`grammars/`](https://github.com/fettleops/fettle/tree/dev/grammars):
+`fettle.tmLanguage.json` (scope `source.fettle`) for `.fettle` files, and
+`fettle-template.tmLanguage.json` (scope `text.fettle-template`) for templates, whose `${…}` holes
+and directive lines embed `source.fettle`. Any editor or highlighter that reads TextMate grammars
+takes them as they are; this site highlights its examples with them.
+
 ## Next
 
 The [command line](/reference/command-line/) lists every command. [Plan and

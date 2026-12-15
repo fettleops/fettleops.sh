@@ -28,6 +28,9 @@ fettle run <targets> [--become] [--parallel n] [--max-failures n]
     [--accept-new] [<vault options>] -- <command> [args…]
 fettle run --local [--host <name>] [--host-timeout d] [<vault options>] [dir]
     -- <command> [args…]
+fettle get [<url>[@<version>]] [--dir d]
+fettle update [<package>] [--dir d]
+fettle vendor [--dir d]
 fettle vault create|edit|view|encrypt|decrypt|rekey [<vault options>] <file>
 fettle help [<command>]
 fettle --version
@@ -35,10 +38,11 @@ fettle --version
 
 The vault options are `--vault-password-file <file>` and `--vault-password-command <command>`;
 `rekey` also takes `--new-vault-password-file <file>` (see [secrets in a vault](/reference/vault/)).
+`get`, `update` and `vendor` manage the project's [packages](/reference/packages/).
 
 `fettle --help` (or `-h`, or `fettle help`) prints these forms; `fettle <command> --help` (or
-`fettle help <command>`) prints one command's forms and what it does. A usage error is two lines,
-the mistake and where the command's help is, and exits 2.
+`fettle help <command>`) prints one command's forms and what it does; `fettle --version` prints the
+version. A usage error is two lines, the mistake and where the command's help is, and exits 2.
 
 ## A project's files
 
@@ -47,24 +51,29 @@ the mistake and where the command's help is, and exits 2.
   the current directory. A directory that holds no `.fettle` file is an error that names it.
 - A project's files are every `.fettle` and `.tmpl` file below its directory. A name that starts
   with `.` (`.git`) is not looked at. A symbolic link to a directory is not followed, so a link back
-  up the tree is no loop; a link to a file is read as that file, under the link's name; a link that
-  names nothing is skipped. A directory that may not be read is an error, and so is a FIFO, socket or
-  device with a project file's name: it is never opened.
+  up the tree is no loop and no file is read twice; a link to a file is read as that file, under the
+  link's name; a link that names nothing is skipped. A directory that may not be read is an error
+  that names it, and so is a FIFO, socket or device with a project file's name, or a link to one: it
+  is never opened. A directory named like a file (`x.fettle/`) is a directory, and is gone into.
 - Every local file fettle reads by a path it is given — a project's files, what `local(…)` reads, a
   `file`'s or an `archive`'s `source`, a secret file, a vault and its passphrase file, a facts
-  fixture — must be a regular file or a link to one.
+  fixture — must be a regular file or a link to one. A directory, a FIFO or a device is refused with
+  an error naming it, before it is opened.
 
 ## check
 
 `check` parses and checks every `.fettle` file and `.tmpl` template of the project, and renders each
 diagnostic with its source excerpt. A name stands for one thing: a module's types, functions, roles,
 values, groups and hosts and the names a file imports share one namespace, and no binding shadows
-another. A name is letters, digits and `_`. A clean check ends with one line on standard output
-saying what was checked and exits 0; with an error it exits 1:
+another. A name is letters, digits and `_`; it holds no `-`. A clean check ends with one line on
+standard output naming the directory as given and saying what was checked, and exits 0; with an
+error it exits 1. `fettle check site` prints:
 
 ```
 checked site: 4 files, 1 template, 3 hosts
 ```
+
+With no directory the line begins `checked .:`.
 
 ## Templates
 
@@ -88,18 +97,26 @@ server {
 
 - A line whose first non-blank characters are `@for p in xs`, `@if cond`, `@else if cond`, `@else`
   or `@end` is a directive line and writes nothing, its indentation and line end included. The lines
-  between are written once per element of a `@for`, and for the first `@if` branch whose condition
-  holds. Blocks nest, and each closes with `@end`.
+  between are written as they stand, once per element of a `@for` (which takes the binding forms
+  and collections of the language's `for`), and for the first `@if` branch whose condition holds.
+  Blocks nest, and each closes with `@end`.
 - `@@` at the start of a line writes one `@`; any other line beginning with `@` (`@reboot`, a zone
   file's `@`) is text.
+- The `@params` line and a directive line take comments as a `.fettle` line does, a block comment
+  closing on its line (outside brackets). The text's own comment is `@/* … */`, which runs over
+  lines, nests, and writes nothing: a line holding only comments writes no line, and one never
+  closed is E0117. `@@/*` writes `@/*`, and `//` and a `/*` without the `@` are written as they
+  stand.
 - `check` checks a template against its parameters and reports each mistake, a misplaced `@else` or
   an unclosed block too, at the template's line. `fmt` never touches a template.
 
 ## fmt
 
-`fmt` writes each file in its canonical form; a directory stands for every `.fettle` file under it,
-and with no argument it is the current directory. `--check` writes nothing: it names the files that
-are not in their canonical form and exits 1 when there is any.
+`fmt` writes each file in its canonical form, comments kept: a block comment as written, the lines
+inside it untouched. A directory stands for every `.fettle` file under it, and with no argument it
+is the current directory. `--check` writes nothing: it names the files that are not in their
+canonical form and exits 1 when there is any. How it lays out a value too long for its line is in
+[the language](/reference/language/#values-over-lines).
 
 ## graph
 
@@ -116,8 +133,9 @@ fettle graph --facts debian12.json --host web1 .
 the form of a fact fixture, so the output can be passed to `graph --facts`.
 
 `facts <host>` gathers a host's facts over SSH, as its login user. `<host>` is a host of the
-inventory in `--dir` (the current directory by default), reached as its `connect` settings say, or
-else `[user@]host[:port]`, where `host` may be an alias of `~/.ssh/config` (or of `--ssh-config`).
+inventory in `--dir` (the current directory by default), reached as its `connect` settings say
+(`user`, `port`, `key`, `password`, `hostKey`), or else `[user@]host[:port]`, where `host` may be
+an alias of `~/.ssh/config` (or of `--ssh-config`).
 
 ## trust
 
@@ -147,9 +165,12 @@ with no host, or a selection that excludes every host is a usage error naming th
   nothing in them is expanded or split: a pipe, a redirect or a variable is written
   `-- sh -c 'df -h | tail -1'`. The command reads nothing on its standard input. A `--help` after
   the `--` is the command's, not fettle's.
-- Each host's part is printed whole, in the inventory's order: a line with the host and how its
-  command ended, then each line it printed on standard output after `  | `, then each line it
-  printed on standard error after `  ! `. A summary line ends the run:
+- Each host's part is printed whole, in the inventory's order and byte for byte as `--parallel 1`
+  prints it: a line with the host and how its command ended (`exited with status 0`, `killed by
+  signal 9`, or why it did not run: `unreachable: …`, `its scripts cannot run as root: …`,
+  `timed out: …`, `not run: …`), then each line it printed on standard output after `  | `, then
+  each line it printed on standard error after `  ! `, on fettle's standard error. A summary line
+  ends the run:
 
 ```
 web1  exited with status 0

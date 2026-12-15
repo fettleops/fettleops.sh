@@ -70,7 +70,7 @@ again before changing it and once more after, to verify it.
 
 [Getting started](/getting-started/) builds fettle and takes one host from a first program to an
 applied plan. The [reference](/reference/) is split by subject: the command line, reaching a host,
-plan and apply, secrets, and the built-in functions. If you know Ansible,
+plan and apply, custom kinds, secrets, the built-in functions, the language and packages. If you know Ansible,
 [coming from Ansible](/coming-from-ansible/) puts one playbook beside the same program in fettle.
 
 Bugs and questions belong on [GitHub](https://github.com/fettleops/fettle/issues).

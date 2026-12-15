@@ -6,9 +6,11 @@ and deployed to GitHub Pages by GitHub Actions.
 
 The wordmark is set in [Iceberg](https://fonts.google.com/specimen/Iceberg) by Cyreal, used under the SIL Open Font License 1.1 (`docs/static/fonts/Iceberg-OFL.txt`).
 
-CI also fails when a line of any page's code block is over 80 columns (`scripts/check-code-width.py`)
-and when an example page's quoted files differ from fettle's example (`examples/ubuntu-vps`,
-`examples/rhel-vps`; `scripts/check-quoted-files.py`); run either with `python3` from the repository's root.
+CI also fails when a line of any page's code block is over 80 columns (`scripts/check-code-width.py`),
+when an example page's quoted files differ from fettle's example (`examples/ubuntu-vps`,
+`examples/rhel-vps`; `scripts/check-quoted-files.py`), and when the command line page's synopsis
+differs from the forms `fettle --help` prints (fettle's `tests/golden/synopsis.txt`;
+`scripts/check-synopsis.py`); run each with `python3` from the repository's root.
 
 `docs/grammars/fettle.tmLanguage.json` and `fettle-template.tmLanguage.json` are copies of fettle's
 own grammars (CI checks they match). `jinja-nginx` and `fettle-template-nginx` are this site's own,

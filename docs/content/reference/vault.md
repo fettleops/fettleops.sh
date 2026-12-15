@@ -18,6 +18,8 @@ tlsKey = """
   """
 ```
 
+Comments, `//` and `/* … */`, and blank lines may stand in it, and are kept as written.
+
 ## Reading a secret
 
 A program reads one with `secret.vault("secrets.vault", "dbPassword")`, the file relative to the
@@ -81,4 +83,5 @@ without echo.
 The file is text, so git diffs it as text: a header line
 `$FETTLE_VAULT;1;XCHACHA20-POLY1305;ARGON2ID;<ops>;<mem>`, then base64 lines of 76 characters. The
 key is derived with Argon2id and the text sealed with XChaCha20-Poly1305, the header bound to it,
-both from [libsodium](https://libsodium.org), which is linked into `fettle` statically.
+both from [libsodium](https://libsodium.org), which is linked into `fettle` statically: building
+needs libsodium (Homebrew's `libsodium`, Debian's `libsodium-dev`), running does not.

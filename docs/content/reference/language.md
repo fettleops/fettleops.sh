@@ -1,0 +1,144 @@
+---
+title: The language
+summary: Strings and interpolation, comments, list and map types, values over lines, optional values, patterns and assert.
+weight: 55
+---
+
+This page covers the parts of the language every program uses. The language is specified in full
+in fettle's [design document](https://github.com/fettleops/fettle/blob/dev/docs/design.md).
+
+## Strings and interpolation
+
+Strings interpolate as Scala's do, in `"…"`, `"""…"""`, `sh"…"`, `cmd"…"` and
+[templates](/reference/command-line/#templates) alike:
+
+- `$name` interpolates a name: the longest run of letters, digits and `_` after the `$`, so
+  `"$dir/app.conf"` and `"$name.service"` interpolate only `dir` and `name`.
+- `${expr}` interpolates any expression: `"${site.domain}"`, `"${x}y"`.
+- `$$` writes a `$`.
+
+Any other `$` — `$1`, `$?`, `$(`, a `$` at the end — is E0118, whose help suggests `$$`, so a
+shell's or nginx's `$` written by habit is caught rather than lost. `\$` is no escape. `fettle fmt`
+writes `${name}` as `$name` wherever no name character follows it.
+
+```fettle
+role app(dir: path, name: string, domain: string)
+  file "$dir/$name.conf"
+    content = "server_name $domain;\nset $$upstream ${name.toLower()};\n"
+```
+
+A regex, `re"…"`, is the exception: there any other `$` is the regex's end anchor, and a backslash
+is the regex's own (see [regular expressions](/reference/functions/#regular-expressions)).
+
+### Text over lines
+
+`"""…"""` text runs over lines; its closing quotes set the margin, so its lines may be indented with
+the code. A quote inside it is text, and one may end it: in a run of four or more quotes the last
+three close the text. So a one-line `"""…"""` is the way to write quotes without `\"`:
+
+```fettle
+val periodic = """APT::Periodic::Update-Package-Lists "1";"""
+val policy = """DEFAULT_INPUT_POLICY="DROP""""
+```
+
+A command too long for one line is written the same way, as `cmd"""…"""`: line ends are white space
+between its words, and a continuation line may sit further in. `sh"""…"""` is shell text over
+lines, its line ends kept.
+
+```fettle
+run = cmd"""
+  certbot certonly --webroot -w ${site.webroot} -d ${site.domain}
+    --non-interactive --agree-tos $contact
+  """
+```
+
+The ways of writing a command are listed with the
+[built-in functions](/reference/functions/#strings-lists-maps-and-paths).
+
+## Comments
+
+Comments are `//` to the end of the line and `/* … */`, which runs over lines and nests
+(`/* a /* b */ c */` is one comment), so a region holding a block comment can be commented out. A
+block comment is white space: a line's indentation is the blanks before it, a line of only comments
+counts for nothing, and code after a `*/` carries on the line the comment began. One never closed
+is E0115; a `*/` outside one is E0116.
+
+## Lists and maps
+
+A list type is written `[T]` and a map type `{K: V}`, as their literals are (`["a"]`,
+`{ "a": 1 }`): `[string]`, `[[string]]`, `{string: [int]}`. A `?` after either makes it optional
+(`[string]?`), and one inside makes its elements optional (`[string?]`). `List[T]` and `Map[K, V]`
+are not types: each is E0159, whose help writes the type in the form it takes. Sets and hosts keep
+their brackets (`Set[string]`, `Host[WebVars]`), and messages write types the same way.
+
+## Values over lines
+
+Any value after `=` may start on the line under it, alone in the block indented below: a resource's
+field, a kind's part or action, a `val`, a function's body, a group's, host's or `connect`'s
+setting. An `if` there may run over lines, `else` lined up under its `if`, or each branch in a block
+of its own; a call chain breaks before a `.`, a level in:
+
+```fettle
+val banner =
+  if host.distro is Ubuntu(_) then "managed by fettle on Ubuntu: do not edit"
+  else "managed by fettle: do not edit"
+
+apply =
+  if allowed
+    sh"""
+      firewall-cmd --add-service=$name
+      """
+  else
+    sh"""
+      firewall-cmd --remove-service=$name
+      """
+
+state(report: string) -> string = report.split("\n")
+  .filter(l -> l.startsWith("Status: "))
+  .mkString("")
+  .replace("Status: ", "")
+```
+
+A line ending at `=` with nothing indented under it is E0150. `fettle fmt` puts a value back after
+its `=` where it fits, and lays out in these forms an `if` that does not fit (a branch goes in a
+block where it does not fit on its line or holds `"""…"""` text over lines), a call chain that does
+not, one call a line, and a function's body that does not fit after its header but does on the line
+under it.
+
+## Optional values
+
+A `T?` is a `T` or `none`. Besides `x.orElse(d)`, an optional value is taken apart with `match`.
+After a `none` arm, a binding arm binds the present value, a `T` rather than the `T?`; `Some(x)`
+matches a present value in any position. A `match` on a `T?` covers `none` and the present values,
+or `fettle check` says which it misses (E0204):
+
+```fettle
+run = match site.email
+  none -> cmd("certbot", "renew")
+  email -> cmd("certbot", "renew", "--email", email)
+```
+
+`Some(x)` on a value that is never `none` is E0290, and no variant may be named `Some` (E0291).
+
+## Testing a pattern: is
+
+`x is pattern` is true where the pattern matches `x`: `host.distro is Debian(_)`,
+`host.init is Systemd`, `site.email is none`, `port is 80 | 443`. It binds more tightly than `==`,
+`&&` and `||`, so `host.distro is Ubuntu(_) && host.cpu is Amd64` needs no parentheses. Its pattern
+binds no names (E0238): write `_` for a part it does not test, or use `match` to take a value out.
+
+## assert
+
+`assert` stops a host whose facts a role was not written for, as Ansible's `assert` does:
+
+```fettle
+assert host.distro is Ubuntu(_) else "written for Ubuntu, not ${host.distro}"
+assert host.memory >= 1GiB
+```
+
+It stands on a line of its own wherever a resource or a `val` may in a role, inside `if`, `for`,
+`as` and `match` blocks too, but not in a resource's block (E0234) or at the top of a module. When
+the host is planned and its condition is false, that host's plan stops with the message, exactly as
+`fail` stops it: E0315 at the `assert`, the host not planned, the other hosts planned, exit status 1.
+Without `else` the message is `assertion failed: ` followed by the condition as `fettle fmt` writes
+it.

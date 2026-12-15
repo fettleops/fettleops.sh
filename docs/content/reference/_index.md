@@ -10,9 +10,14 @@ weight: 20
   `become`.
 - [Plan and apply](/reference/plan-and-apply/) — what a plan shows, the resource kinds, how a run
   orders and applies them, rollouts, failure limits and timeouts.
+- [Custom kinds](/reference/custom-kinds/) — declaring a resource kind of your own with `kind`.
 - [Secrets in a vault](/reference/vault/) — sealed files of named secrets and the `vault` command.
 - [Built-in functions](/reference/functions/) — the methods on strings, lists, maps and paths, and
   the encoders that write data as a config file.
+- [The language](/reference/language/) — strings and interpolation, comments, types, values over
+  lines, optional values, patterns and `assert`.
+- [Packages](/reference/packages/) — roles and kinds from other repositories, and the `get`,
+  `update` and `vendor` commands.
 
-The language itself is specified in fettle's
+The language is specified in full in fettle's
 [design document](https://github.com/fettleops/fettle/blob/dev/docs/design.md).

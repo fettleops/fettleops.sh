@@ -85,12 +85,68 @@ me (macos 15.1, arm64)
 Plan: 1 host; 1 to create, 1 to change, 0 to remove, 0 actions.
 ```
 
+### A path's directory
+
+A `file`, `directory`, `symlink`, `download` or `archive` creates its own path and nothing above
+it. The directory it is created in (and an `archive`'s `into`, when that is to be made) must
+already be a directory on the host, or be declared by a `directory` of the same host, which the
+path then comes after, or be left to a resource that applies before the path and may make it.
+Otherwise the resource cannot be planned, its `x` line naming the directory and where the resource
+is declared, so `apply` changes nothing on that host, and a mistyped `/etc/cady` is caught before
+anything changes:
+
+```
+  x file /srv/app/site/index.html                   cannot be planned: its direc
+tory /srv/app/site does not exist on the host and is not declared (main.fettle:4
+:3); declare it with `directory "/srv/app/site"`
+```
+
+A resource that may make a directory fettle cannot see in advance is a `package`, a `command`, an
+`archive`, a `gitCheckout` at, under or above the directory, a `user` whose home it is, and a
+resource of a [custom kind](/reference/custom-kinds/) whose `makes` names the directory or one
+below it. When one of them comes before the path in the host's order and the plan finds it still to
+apply, the missing directory is left to it, and the path's line says so. On a fresh host,
+`package "caddy"` followed by `file "/etc/caddy/Caddyfile"` plans as:
+
+```
+  + package caddy                                   install
+  + file /etc/caddy/Caddyfile                       3 lines (its directory /etc/
+caddy is to be made by `package caddy`)
+```
+
+The line names the likely makers only. A package or command is likely when its name (an
+archive's: the file name of its path) is a component of the directory's path, or such a component
+followed by a digit, `-` or `.`: `nginx` and `nginx-extras` for `/etc/nginx/sites-available`,
+`php8.3-fpm` for `/etc/php/8.3/fpm`, `postgresql` for `/etc/postgresql/16/main`. A
+`gitCheckout`, a `user` and a resource whose `makes` names the directory always are. When none is
+likely, all of them are named if there are at most three, else the first and the last with a
+count:
+
+```
+  + file /etc/letsencrypt/renewal-hooks/deploy/reload-nginx  2 lines (its direct
+ory /etc/letsencrypt/renewal-hooks/deploy is to be made by `package unzip` … `co
+mmand certbot-app.example.com` (9 earlier resources))
+```
+
+Only the wording narrows: the path still waits for every earlier resource that may make its
+directory. Just before the path is made, `apply` checks the directory again, whichever of them made
+it. If it is still missing, the path fails with ``its directory /etc/caddy does not exist, though
+`package caddy`, applied before it, was to make it``, and the host stops there, every resource
+after it skipped. A resource that comes after the path, or that is already as declared and so will
+not run, leaves nothing to wait for.
+
+Every resource that cannot be planned gets its own line. A directory declared `present = false`
+above a path that is kept, or a directory that is a file on the host or is declared as one, is
+refused the same way. A resource being removed, or already there, needs nothing of its directory.
+The directories are probed in the plan's one round trip.
+
 ## apply
 
 `fettle apply <targets>` (or `fettle apply --local`) prints the plan of every host, asks once for the
 whole run at a terminal (`--yes` skips the question; away from a terminal it is required), then
 applies the hosts. A host not reached, or whose plan has a resource that cannot be planned, is not
-applied, and the others are. Each host's line ends the run, and one summary names every host:
+applied, and the others are. Each host's line ends the run, `unreachable` or `not applied` in place
+of the counts for one that was not, and one summary names every host:
 
 ```
 web1  [3/3]  changed 3
@@ -110,8 +166,9 @@ Every resource is applied in order: probed again, changed, and probed once more 
   and otherwise in the program's order. A trigger orders nothing but its action. The plan lists the
   resources in the order they run.
 - **Removals.** What is declared `present = false` is removed after everything else, in the reverse
-  of that order: a user goes before its groups, a file before its directory, a service is stopped
-  before its package goes.
+  of that order: whatever must exist before a resource to create it is removed after it, so a user
+  goes before its groups, a file before its directory, a service is stopped before its package
+  goes.
 - **Failures.** A resource that fails skips only what depends on it.
 - **Files.** A file's content travels on standard input to a temporary file beside the target, is
   checked by `validate` (in which `staged`, or `%s`, names the staged file) and moved into place, so a file that does
@@ -192,7 +249,8 @@ and the smallest `maxFailures` among them.
 
 Once more hosts have failed than `maxFailures` (or `apply --max-failures n`) allows, no further host
 starts, even within a batch; hosts at work finish, and those left are `not run`. A host not reached,
-not planned or timed out counts as failed:
+not planned or timed out counts as failed. The summary counts the hosts not run only when there are
+any:
 
 ```
 web1  [1/2]  changed 0, failed 1
@@ -270,6 +328,14 @@ index is older than `refresh` and the install refreshes it first, a package it l
 `install (not in the index yet; it is refreshed first)`, and the package manager has the last
 word. Once a resource that may add a repository has changed in the run, the index is refreshed
 again before such a package installs.
+
+On dnf a name another package provides is that package. `package "dnf-automatic"` on Fedora 41 or
+later is installed once `dnf5-plugin-automatic`, which provides it, is, and is in sync from then on;
+the plan shows the providing package's version. `present = false` on such a name removes the
+package that provides it, and the plan says which: ``remove 5.2.1-1.fc41 (`dnf-automatic` is
+provided by `dnf5-plugin-automatic`, which is removed)``. An exact `version` of a provided name is
+compared with the providing package's version once it is installed; dnf installs `name-version`
+only for a real package name.
 
 When another process holds the package manager's lock, as unattended-upgrades does for minutes
 on a freshly booted Ubuntu, each install, removal and index refresh waits for it for half the
@@ -559,8 +625,9 @@ ait for.
 
 At apply the condition is probed again every `delay` (one second unless set) until it holds, when
 the progress line says `waited` and nothing counts as changed, or until its `timeout` (five minutes
-unless set) has passed. A wait that times out fails with what the last probe saw, and stops that
-host, since what follows it expects the condition met:
+unless set) has passed. A wait that times out fails with what the last probe saw (for a URL,
+`it did not hold within 5m: status 503`), and stops that host, since what follows it expects the
+condition met:
 
 ```
 failed: web1 waitFor port 5432 (site.fettle:4:1): it did not hold within 5m: not
@@ -620,18 +687,22 @@ directory "/srv/site"
   purge = true
 ```
 
-Each subdirectory of the tree becomes a `directory` and each file a `file` when the program is
-evaluated; `fettle graph` shows them `(from directory "/srv/site")`. `owner` and `group` go to every
-entry, `mode` to the subdirectories and `fileMode` to the files; a mode left out is the local entry's.
-Hidden names are copied, and a link to a file is copied as that file; a link to a directory, a
-dangling link or a FIFO in the tree means the directory cannot be planned. Templates are not
-rendered in a tree: a resource declared at a path in it replaces the tree's entry. `on site ->
-reload` runs when any entry changes, and `after site` waits for all of them.
+Each subdirectory of the tree becomes a `directory` and each file a `file` (with that local file as
+its `source`) when the program is evaluated, planned and applied like any other; `fettle graph`
+shows them `(from directory "/srv/site")`. `owner` and `group` go to every entry, `mode` to the
+subdirectories and `fileMode` to the files; a mode left out is the local entry's. Hidden names are
+copied, and a link to a file is copied as that file; a link to a directory, a dangling link or a
+FIFO in the tree means the directory cannot be planned. Templates are not rendered in a tree: a
+`file` declared at a path in it (`content = render(…)`), or any other resource declared there,
+replaces the tree's entry. `on site -> reload` runs when any entry changes, and `after site` waits
+for all of them.
 
 `purge` removes, in the directory and in each subdirectory its tree made, every entry that no
-resource of the host declares at or below it, listing each in the plan under `- purge /srv/site`. It
-runs with the removals. It refuses `/`, every directory directly under it, each `/home/<name>`, the
-shared directories of `/usr` and `/var`, and a directory an `archive` unpacks into.
+resource of the host declares at or below it (a directory with all it holds), listing each in the
+plan under `- purge /srv/site`. It runs with the removals, after everything is created or changed.
+A `directory` declared itself below it is kept with all it holds. It refuses `/`, every directory
+directly under it, each `/home/<name>`, the shared directories of `/usr` and `/var`, and a
+directory an `archive` unpacks into.
 
 ### archive
 
@@ -651,14 +722,21 @@ archive "/srv/dl/app-1.2.tar.gz"
 
 The archive is fetched (or, with `source`, uploaded from this machine) beside its path, checked
 against `sha256` before anything is unpacked, unpacked into `into` (made if missing), and only then
-kept at its path, which is how a second apply knows there is nothing to do. When `into` is empty or
-`creates` is missing it is unpacked again from the kept archive, without fetching; a new `sha256`
-unpacks over the tree, and files the old archive left stay.
+kept at its path, which is how a second apply knows there is nothing to do. `sha256` is 64
+hexadecimal digits in either case, as for a `download`; anything else written out is `E0275` at
+`fettle check`. When `into` is empty or `creates` is missing it is unpacked again from the kept
+archive, without fetching; a new `sha256` unpacks over the tree, and files the old archive left
+stay. A host without the tool a format needs plans the archive with `(unzip is not installed yet)`,
+and the apply stops naming the package.
 
 `stripComponents` drops that many leading path components from every entry, as tar's
 `--strip-components` does, for zip archives too: above, `app-1.2/bin/app` lands at
 `/opt/app/bin/app`. `owner` and `group` are given to everything the archive unpacks, never to `into`
-itself or to other files in it.
+itself (a `directory` declares its owner) or to other files in it, and the archive comes after the
+`user` and `group` they name. Either field, or a strip, unpacks through a scratch directory beside
+`into`, so an account the host lacks, or a strip deeper than the archive, fails before `into` is
+touched. Changing `owner`, `group` or `stripComponents` unpacks the kept archive again without
+fetching it; a strip other than 0 is recorded in a file beside the kept archive, `<path>.unpacked`.
 
 ### gitCheckout
 
@@ -706,11 +784,26 @@ is. `update = false`, Ansible's `update: no`, makes a missing checkout and then 
 commit: the repository is not read again, and the checkout's files are its own; only `owner` and
 `group` are still kept.
 
-The plan shows a move as `revision <old> -> <new>`. fettle never discards work in a checkout:
-changed tracked files, or
-commits on HEAD that no remote-tracking ref, tag or fettle's record holds, cannot be planned. git
-never prompts: a private repository uses the owner's own SSH key and `known_hosts`, and fettle
-forwards no agent.
+The plan shows a move as `revision <old> -> <new>`, followed by `(branch main)` or `(tag v1.4)` for
+one followed.
+
+A new checkout is fetched beside its path and moved there once checked out; an empty directory at
+the path is used where it stands. The commit is checked out detached, recorded as
+`refs/fettle/revision`, and fetched by its SHA-1, `depth` commits deep when declared (1 or more,
+`E0266`); a server that will not give a commit by its SHA-1 is fetched from whole. A changed `repo`
+sets `origin`'s URL.
+
+fettle never discards work in a checkout: changed tracked files, or commits on HEAD that no
+remote-tracking ref, tag or fettle's record holds, cannot be planned; untracked files stay.
+`present = false` removes a checkout only when it holds no changed or untracked file, no commit of
+its own on any branch and no stash. A path holding anything else — files, a file, a symlink —
+cannot be planned.
+
+With `owner` (and a root login), git runs as the owner, and `group` is given to the whole tree
+after every change. A host without `git` cannot be planned unless a package still to apply comes
+before the checkout; a checkout comes after a `package "git"` by itself, and after the directory of
+its path or above it. git never prompts: a private repository uses the owner's own SSH key and
+`known_hosts` (declare them as `file`s, the key a `secret`), and fettle forwards no agent.
 
 ### cron
 
@@ -728,12 +821,29 @@ cron "backup"
   }
 ```
 
-`schedule` is cron's five fields or one of `@reboot`, `@hourly`, `@daily`, `@midnight`, `@weekly`,
-`@monthly`, `@yearly`, `@annually`; one cron could not read is an error of `fettle check`. `command`
-is one line of shell (`sh"…"`, or `cmd(…)` for quoted words). Where cron reads `/etc/cron.d`
-(Debian, Ubuntu, the RHEL family) the job is the file `/etc/cron.d/<name>`. BusyBox crond (Alpine)
-reads only crontabs, so there the job is a marked pair of lines in its user's crontab, and every
-other line is kept. The cron daemon is the program's to install and start.
+`schedule` is cron's five fields (minute, hour, day of the month, month, weekday) or one of
+`@reboot`, `@hourly`, `@daily`, `@midnight`, `@weekly`, `@monthly`, `@yearly`, `@annually`; one cron
+could not read is an error of `fettle check`. `command` is one line of shell (`sh"…"`, or `cmd(…)`
+for quoted words); a `%` in it is the character itself, whichever cron runs it. The name is
+letters, digits, `_` and `-`.
+
+Where cron reads `/etc/cron.d` (Debian, Ubuntu, the RHEL family) the job is the file
+`/etc/cron.d/<name>`, and no other file there is touched. BusyBox crond (Alpine as installed) reads
+only crontabs, so there the job is a marked pair of lines in its user's crontab, changed where it
+stands, and every other line of the crontab is kept in its order. `present = false` removes the
+job. A job comes after the `user` it runs as. The cron daemon is the program's to install and start
+(`package "cron"`, `service "cron"`), and a host without one fails the job saying so.
+
+`environment` gives the job variables, for this job only, each exactly as written: no `$` in a
+value is expanded. A name is a shell variable's (`[A-Za-z_][A-Za-z0-9_]*`), not `LOGNAME` or `USER`
+(cron sets those to the job's user). A value is one line, does not end in a blank (Debian's cron
+drops those), and may not hold both `'` and `"` (cron has no escape for its quotes). In a job file
+they are `NAME="value"` lines before the job's line, in name order, so `MAILTO`, `SHELL`, `HOME` and
+`PATH` work as cron documents them. In a BusyBox crontab a variable line would reach the user's
+other jobs too, so there the job's own line exports them (`export NAME='value'; <command>`), and
+`MAILTO` and `SHELL`, which are BusyBox crond's own, are a plan error on such a host; so is a `#` in
+the command or a value, since BusyBox crond reads one anywhere in a line as a comment's start. A
+changed, added or removed variable is a change, with a diff in the plan.
 
 ### lineInFile
 
@@ -750,25 +860,50 @@ service "ssh"
   on root -> reload
 ```
 
-Without `replaces`, the file is as declared when any of its lines is the line; otherwise the line is
-added at the end. `replaces` is a POSIX extended regular expression for the lines the line takes the
-place of, matched against whole lines by the host's `awk`: the first match becomes the line and the
-others are removed. `present = false` removes every line that is the line (or matches the pattern).
-The changed file is staged, checked by `validate`, and moved into place. A `lineInFile` never creates
-or removes its file. A file that is not there yet is waited for when something applied before the
-line may still make it, such as a `package` declared above it that the plan will install: the line
-plans as `1 line added (no such file yet)` and is probed again at apply. With nothing before it to
-make the file, the line cannot be planned.
+Without `replaces`, the file is as declared when any of its lines is the line, compared whole and
+byte for byte (a carriage return at a line's end set aside, so a CRLF file is matched); otherwise
+the line is added at the end, ending as the file's last line does. `present = false` removes every
+line that is the line. The changed file is staged beside the file with its owner, group and mode,
+checked by `validate`, and moved into place.
+
+A `lineInFile` never creates or removes its file. A line for a file that is not there cannot be
+planned (``there is no file `…` on the host, and a `lineInFile` does not create one``), unless
+something applied before the line may still make it in the same run: a `file` of that path, or a
+`package`, `command` or `archive` the plan finds still to apply, before the line in the order apply
+follows (declared before it, or put before it by `after` or a reference). Then the line plans as
+`1 line added (no such file yet)` and fails at apply, in the same words, if the file is still not
+there. `present = false` with no file is as declared. A symlink is not edited through, and a
+directory or special file at the path cannot be planned.
+
+`replaces` is a POSIX extended regular expression for the lines the line takes the place of, read
+by the host's `awk` and matched against whole lines (fettle writes it as `^(…)$`), with no capture
+groups put back. With it, a line counts when it matches the pattern or is the line: the first such
+line becomes the line and the others are removed; with none, the line is added at the end; the line
+there once and nothing else matching is no change. With `present = false`, every line that is the
+line or matches the pattern is removed. `fettle check` refuses a pattern that is empty or whose
+parentheses, brackets or backslashes are not complete (`E0256`); one the host's `awk` refuses cannot
+be planned, saying what `awk` said.
 
 A line that is added goes after the last line matching `insertAfter`, before the last line matching
 `insertBefore`, at the start with `atStart = true`, and otherwise, or when no line matches, at the
-end; one of them at most. A line already in the file, or one `replaces` matches, stays where it is.
+end. One of them at most is given (`E0262`), and the patterns are `replaces`' kind. A line already
+in the file, or one `replaces` matches, stays where it is.
 
 ```fettle
 lineInFile "/etc/default/grub"
   line = "GRUB_DISABLE_OS_PROBER=true"
   insertAfter = "GRUB_CMDLINE_LINUX=.*"
 ```
+
+A `lineInFile` is its path and its line, so a path takes several with different lines; the same
+line twice with different fields is an error (`E0218` in a role, `E0401` across roles). They apply
+in the order declared, those with `present = false` after the rest and in the reverse of it, as
+every removal runs, and the plan shows each one's changes to the file as the ones before it leave
+it. One whose `replaces`, as written with no special character, is another's line is an error
+(`E0404`): the two would undo each other on every run. A `lineInFile` whose path a `file` with
+`content` or `source`, a `download`, a `symlink`, a `directory` or an `archive` (its kept file)
+declares is an error (`E0403`); a `file` that declares only attributes may share its path, and the
+line comes after it.
 
 ### blockInFile
 
@@ -787,10 +922,26 @@ service "ssh"
 ```
 
 Its markers are `# BEGIN fettle sftp` and `# END fettle sftp`: `comment` (`"#"`) begins them and
-`commentEnd`, when given, ends them (`comment = "<!--"`, `commentEnd = "-->"` in an XML file). The
-first block of the markers takes `block`'s lines and any later one is removed; with none, the block
-goes after the last line matching `insertAfter`, before the last line matching `insertBefore`, at
-the start with `atStart = true`, or at the end. A block already there is never moved.
+`commentEnd`, when given, ends them after a space (`comment = "<!--"`, `commentEnd = "-->"` in an
+XML file). A marker is a whole line, compared as a line is. `block` is a string, so `render(…)`
+makes one from a template; a line break at its end ends its last line, and `""` is the markers
+alone. The first block of the markers takes `block`'s lines and any later one is removed; with
+none, the markers and lines go after the last line matching `insertAfter`, before the last line
+matching `insertBefore`, at the start with `atStart = true`, or (by default, or when no line
+matches) at the end. A block already there is never moved. The patterns are `replaces`' kind
+(`E0256`), and one placement at most is given (`E0262`).
+
+`present = false` removes every block of the markers with its markers. A file whose markers do not
+pair up (a begin marker with no end marker after it, an end marker with none before it, two begin
+markers in a row) cannot be planned. `name` and `comment` are not empty, and no marker part holds a
+line break or carriage return (`E0261`).
+
+A block is its path and its name, so a path holds several blocks, which apply with its
+`lineInFile`s in the order declared. A `lineInFile` that would undo a present block's line or marker
+on every run is `E0404`, and a block of a path declared whole `E0403`. The rest is a `lineInFile`'s:
+the host compares the lines with `awk`, a missing file cannot be planned unless something before the
+block may make it, the plan shows the hunks of a diff (`block added`, `block changed`,
+`block removed`), and `validate` checks the staged file.
 
 ### replaceInFile
 
@@ -812,8 +963,8 @@ run on the control machine over the whole file: `^` and `$` match at each line's
 matches no line break, so `.*$` stops at a line's end and a pattern may span lines (`a\nb`).
 `replacement` is a string, written as it is, or a function with one parameter for each group, in
 order (one for the whole match when there is no group); a group that took no part is `""`. Its
-parameters are put into its text and nothing else, and its pattern is a `re"…"`, whose groups
-`fettle check` counts.
+parameters are put into its text and nothing else (`E0330`), and its pattern is a `re"…"`, whose
+groups `fettle check` counts (`E0326`, `E0328`).
 
 ```fettle
 replaceInFile "/etc/mysql/my.cnf"
@@ -828,14 +979,17 @@ its first match after that. A file where the pattern or a bound matches nothing 
 and a match whose replacement is its own text is no change, so the pattern may match the text it
 writes. The plan says `2 matches replaced` and shows the lines they touch. The file's text travels
 to the control machine and back: a file over 16 MiB, or one that is not UTF-8 text, cannot be
-planned, and the step writes only while the file is still the one the plan read. A
-`replaceInFile` never creates its file, and it comes after the `lineInFile`s and `blockInFile`s of
-its path, so one of those declared after it is an error.
+planned, and the step writes only while the file's `cksum` is the one the plan read, so what it
+writes is what the plan showed. A `replaceInFile` is its path and its pattern. It never creates its
+file, `validate` checks the staged file, and a path declared whole is `E0403`, as for a line. It
+comes after the `lineInFile`s and `blockInFile`s of its path, which the host's `awk` edits first,
+so one of those declared after it is an error (`E0331`).
 
 ### iniSetting
 
 An `iniSetting` is one option of one section of an INI file, Ansible's `ini_file`: `my.cnf`,
-`php.ini`, `dnf.conf`, a `.gitconfig`. The rest of the file is left as it is.
+`php.ini`, `dnf.conf`, a systemd unit's drop-in, a `.gitconfig`. The rest of the file is left as
+it is.
 
 ```fettle
 iniSetting "/etc/mysql/my.cnf"
@@ -865,22 +1019,27 @@ iniSetting "/etc/dnf/dnf.conf"
 The first line of the option in its section is the setting's. A different value is replaced in
 place, and the line keeps its indent and its spacing (`user=mysql` stays without spaces) unless
 `separator` is set; any later line of the same option in that section is removed. An option the
-section lacks is added after the section's last option, with its indent; a section the file lacks
-is added at the end, after a blank line. With `present = false` every line of the option in its
-section is removed, and the section header stays even when nothing is left under it.
+section lacks is added after the section's last option, with that option's indent (after the
+header and the comments right below it in a section with none); a section the file lacks is added
+at the end, after a blank line. A line added uses `" = "` unless `separator` says otherwise. With
+`present = false` every line of the option in its section is removed, and the section header stays
+even when nothing is left under it.
 
 Comment lines, starting with `;` or `#`, are never edited: a commented-out `# port = 3306` stays a
 comment, and the setting's line is added beside it. Section and option names are compared
 exactly, case included. An option's name ends at the line's first `=`, so a value may hold `=`.
-Values are compared without the spaces around them. A file with CRLF line ends gets CRLF lines,
-and a last line with no line break keeps having none. `fettle check` refuses a name or value that
-would not read back as written, such as an option holding `=` or a value with a line break.
+Values are compared without the spaces and tabs around them. A file with CRLF line ends gets CRLF
+lines, and a last line with no line break keeps having none. `fettle check` refuses a section,
+option or value that would not read back as written, such as an option holding `=` or a value with
+a line break (`E0391` to `E0393`), and a separator that is not `=` with spaces or tabs around it
+(`E0390`).
 
-An `iniSetting` is its path, its section and its option, so the plan names it
-`iniSetting /etc/mysql/my.cnf "[mysqld] bind-address"` and says `1 line changed`, `1 line added`
-or `section and line added`. It edits as a `replaceInFile` does, on the control machine, and the
-step writes only while the file is still the one the plan read. The settings and replacements of
-a path apply in the order declared, after its `lineInFile`s and `blockInFile`s. A setting never
+An `iniSetting` is its path, its section and its option, so one option in two sections is two
+settings, and the plan names it `iniSetting /etc/mysql/my.cnf "[mysqld] bind-address"` and says
+`1 line changed`, `1 line added` or `section and line added`. It edits as a `replaceInFile` does,
+on the control machine, and the step writes only while the file's `cksum` is the one the plan read.
+The settings and replacements of a path apply in the order declared, each planned on the text the
+ones before it leave, after its `lineInFile`s and `blockInFile`s (`E0331`). A setting never
 creates its file: a `file` with only a `mode` before it makes an empty one for it to fill.
 
 ### authorizedKey
@@ -915,10 +1074,12 @@ in place, and a later copy of the key is removed. A new key is added at the end 
 keys, comments and blank lines are never touched and keep their order, and a file with CRLF line
 ends gets CRLF lines.
 
-`fettle check` refuses a private key, a line that is not a public key (an unknown type, base64 that
-is not a key of that type, options written before the type, more than one line), `options` with a
-space outside double quotes, and a `path` holding `%u` or another of sshd's tokens, which fettle
-does not expand. Write the options with a `"""…"""` string when they hold quotes, as above.
+`fettle check` refuses a private key (`E0461`), a line that is not a public key (an unknown type,
+base64 that is not a key of that type, options written before the type, more than one line:
+`E0460`), `options` with a space outside double quotes (`E0462`), and a `path` holding `%u` or
+another of sshd's tokens, which fettle does not expand (`E0463`). Write the options with a
+`"""…"""` string when they hold quotes, as above. A `path` is absolute
+(`/etc/ssh/authorized_keys/deploy`) or from the home (`.ssh/authorized_keys2`).
 
 A missing `~/.ssh` and file are made, owned by the user, modes 0700 and 0600, and a file or
 `~/.ssh` with another owner or mode is put back. Any other directory of `path` must already exist.
@@ -927,8 +1088,8 @@ user the host does not have cannot be planned unless such a `user` before it cre
 then says `key added (no user deploy yet)`.
 
 A `user` with `authorizedKeys` owns the whole file and replaces it on every run, so an
-`authorizedKey` of the same user's default file is an error: declare its keys in one place or the
-other.
+`authorizedKey` of the same user's default file is an error (`E0464`): declare its keys in one
+place or the other.
 
 The plan names a key as `ssh-keygen -l` and sshd's `Accepted publickey` log line do: by its
 SHA-256 fingerprint, whole, so you can find it in the log, then its comment in parentheses when
@@ -1085,3 +1246,7 @@ Alpine there is nothing to remove.
 
 A name that is not a locale's is `E0350`; `default = true` with `present = false` is `E0351`; and
 `present = false` on `C`, `POSIX` or `C.UTF-8` is `E0352`.
+
+For `sysctl`, `hostname`, `timezone`, `mount` and `locale` alike, a value the program computes,
+rather than writes out, is checked when the host is planned, in the same words as `fettle check`
+uses.
