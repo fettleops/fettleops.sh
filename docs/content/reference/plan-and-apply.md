@@ -228,6 +228,7 @@ refuses them (exit status 2).
 | `iniSetting` | path, section and option | `option` (required), `section`, `value`, `separator`, `validate`, `present` | POSIX shell and `cksum` |
 | `user` | name | `present`, `uid`, `group`, `groups` (exclusive), `shell`, `home`, `system`, `authorizedKeys` (exclusive), `password` (a crypt hash, string or secret) | shadow utilities or busybox |
 | `group` | name | `present`, `gid`, `system` | shadow utilities or busybox |
+| `authorizedKey` | user and key | `key` (required), `options`, `path`, `present` | POSIX shell and `cksum` |
 | `command` | name | `run` (required), `creates`, `removes`, `unless`, `onlyIf`, `always`, `okStatus` (`[0]`), `failIfOutputHas`; action `run` | POSIX shell |
 | `download` | path | `url`, `sha256` (both required), `owner`, `group`, `mode` | `curl` or `wget` |
 | `archive` | path (the kept archive) | `url` or `source`, `sha256`, `into` (both required), `creates`, `owner`, `group`, `stripComponents` (`0`) | `tar` with `gzip`, `xzcat` or `bzip2`, or `unzip`; `curl` or `wget` for a `url` |
@@ -807,6 +808,54 @@ or `section and line added`. It edits as a `replaceInFile` does, on the control 
 step writes only while the file is still the one the plan read. The settings and replacements of
 a path apply in the order declared, after its `lineInFile`s and `blockInFile`s. A setting never
 creates its file: a `file` with only a `mode` before it makes an empty one for it to fill.
+
+### authorizedKey
+
+An `authorizedKey` is one SSH key in a user's `~/.ssh/authorized_keys`, Ansible's
+`authorized_key`. The rest of the file is left as it is, so it suits a user the program does not
+declare: `root`, a cloud image's `ubuntu` or `fedora`, an account a package created.
+
+```fettle
+authorizedKey "deploy"
+  key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGJ5… ci@build"
+
+authorizedKey "root"
+  key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK9x… backup@vault"
+  options = """from="10.0.0.0/8",no-pty,command="/usr/bin/backup""""
+
+authorizedKey "ubuntu"
+  key = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQC7… old@laptop"
+  present = false
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `key` | (required) | One public key line, as the `.pub` file holds it: type, key, comment |
+| `options` | none | What the line holds before the key, as sshd reads it: `no-pty,from="…"` |
+| `path` | `~/.ssh/authorized_keys` | Another file: absolute, or from the user's home |
+| `present` | `true` | `false` removes every line of the key |
+
+The title is the user, and the user's home comes from the host, not from a guess. A key is its
+user, its type and its base64: a different comment or different `options` rewrite the key's line
+in place, and a later copy of the key is removed. A new key is added at the end of the file. Other
+keys, comments and blank lines are never touched and keep their order, and a file with CRLF line
+ends gets CRLF lines.
+
+`fettle check` refuses a private key, a line that is not a public key (an unknown type, base64 that
+is not a key of that type, options written before the type, more than one line), `options` with a
+space outside double quotes, and a `path` holding `%u` or another of sshd's tokens, which fettle
+does not expand. Write the options with a `"""…"""` string when they hold quotes, as above.
+
+A missing `~/.ssh` and file are made, owned by the user, modes 0700 and 0600, and a file or
+`~/.ssh` with another owner or mode is put back. Any other directory of `path` must already exist.
+A symlink at `~/.ssh` or at the file is refused. The key comes after the `user` of its name, and a
+user the host does not have cannot be planned unless such a `user` before it creates it; the plan
+then says `key added (no user deploy yet)`.
+
+A `user` with `authorizedKeys` owns the whole file and replaces it on every run, so an
+`authorizedKey` of the same user's default file is an error: declare its keys in one place or the
+other. The plan names a key `authorizedKey deploy "ssh-ed25519 AAAA…"` and says `key added`,
+`key changed`, `key removed` or `ownership and modes`.
 
 ### sysctl
 
