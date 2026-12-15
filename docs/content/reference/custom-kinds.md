@@ -78,7 +78,10 @@ probe script.
 
 A kind is declared in a module and imported like a role (`import kinds.{gitConfig}`), `private`
 keeping it in its module. Its name may not be a built-in kind's (E0276) nor any other declaration's
-in its module (E0230). `fettle check` also refuses:
+in its module (E0230). Two modules may each declare a kind of one name: each use gets its own
+module's, and plans and `--only` name them with the module (`a.mark x`, `b.mark x`).
+
+`fettle check` also refuses:
 
 | Code | Mistake |
 |---|---|
