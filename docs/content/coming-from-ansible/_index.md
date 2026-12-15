@@ -198,4 +198,10 @@ server {
 | a drop-in with `copy`, then `daemon_reload` and a restart handler | a `file` under `/etc/systemd/system/<unit>.d/`, and `on dropin -> restart` on the `service` |
 | `systemd_service: scope=user` with `become_user: ana` | `user = "ana"` on the `service`; ana lingers (`loginctl enable-linger`) so the manager runs without a login |
 | `git: repo=… dest=/srv/app version=main` (`update: no`, `depth: 1`) | `gitCheckout "/srv/app"` with `repo` and `branch = "main"`, `tag = "v1.4"` or `revision` (a full SHA-1), and `update = false`, `depth = 1`; the plan shows the commit the branch names, and the apply checks out that one ([gitCheckout](/reference/plan-and-apply/#gitcheckout)) |
+| `pip: name=gunicorn version=23.0.0 virtualenv=/srv/app/venv` | `venv "/srv/app/venv"` with `packages = ["gunicorn==23.0.0"]` and `owner`, as whom pip runs; `virtualenv_python` is `python` ([venv](/reference/plan-and-apply/#venv)) |
+| `pip: requirements=/srv/app/requirements.txt virtualenv=…` | `venv` with `requirements = "/srv/app/requirements.txt"`; installed again when the file changes |
+| `pip: name=… break_system_packages=yes` | a `package` of the distribution, or a `venv` of its own with a `symlink` to its command; fettle does not install into the system's Python |
+| `community.general.npm: path=/srv/app ci=yes production=yes` | `nodeModules "/srv/app"` with `owner` and `dev = false` ([nodeModules](/reference/plan-and-apply/#nodemodules)) |
+| `community.general.npm: name=pm2 global=yes version=5.4.2` | `npmPackage "pm2"` with `version = "5.4.2"`; `state=latest` is `version = "latest"` ([npmPackage](/reference/plan-and-apply/#npmpackage)) |
+| `gem`, `composer`, `cpanm`, `yarn`, `pnpm`, Poetry, uv | a `command` with a guard, or one a `gitCheckout` starts with `on app -> run` ([examples](/reference/plan-and-apply/#nodemodules)) |
 | `community.general.locale_gen: name=en_CA.UTF-8`, then `localectl set-locale LANG=en_CA.UTF-8` | `locale "en_CA.UTF-8"` with `default = true`, on Debian, Ubuntu, the RHEL family and Alpine ([locale](/reference/plan-and-apply/#locale)) |
