@@ -131,8 +131,8 @@ mmand certbot-app.example.com` (9 earlier resources))
 Only the wording narrows: the path still waits for every earlier resource that may make its
 directory. Just before the path is made, `apply` checks the directory again, whichever of them made
 it. If it is still missing, the path fails with ``its directory /etc/caddy does not exist, though
-`package caddy`, applied before it, was to make it``, and the host stops there, every resource
-after it skipped. A resource that comes after the path, or that is already as declared and so will
+`package caddy`, applied before it, was to make it``, or, when that package failed, ``…, and
+`package caddy` failed``; the host stops there, every resource after it skipped. A resource that comes after the path, or that is already as declared and so will
 not run, leaves nothing to wait for.
 
 Every resource that cannot be planned gets its own line. A directory declared `present = false`
@@ -169,7 +169,10 @@ Every resource is applied in order: probed again, changed, and probed once more 
   of that order: whatever must exist before a resource to create it is removed after it, so a user
   goes before its groups, a file before its directory, a service is stopped before its package
   goes.
-- **Failures.** A resource that fails skips only what depends on it.
+- **Failures.** A resource that fails skips only what depends on it. A resource after it that the
+  plan left waiting for something it may supply (a program, a service, a file, a repository's
+  package) is still tried, and if that is still missing, its failure names the cause:
+  ``ufw is not installed, and `package ufw` failed``.
 - **Files.** A file's content travels on standard input to a temporary file beside the target, is
   checked by `validate` (in which `staged`, or `%s`, names the staged file) and moved into place, so a file that does
   not validate never replaces a working one.
@@ -871,8 +874,8 @@ planned (``there is no file `…` on the host, and a `lineInFile` does not creat
 something applied before the line may still make it in the same run: a `file` of that path, or a
 `package`, `command` or `archive` the plan finds still to apply, before the line in the order apply
 follows (declared before it, or put before it by `after` or a reference). Then the line plans as
-`1 line added (no such file yet)` and fails at apply, in the same words, if the file is still not
-there. `present = false` with no file is as declared. A symlink is not edited through, and a
+`1 line added (no such file yet)` and fails at apply if the file is still not there, in the same
+words or naming the resource that failed to make it. `present = false` with no file is as declared. A symlink is not edited through, and a
 directory or special file at the path cannot be planned.
 
 `replaces` is a POSIX extended regular expression for the lines the line takes the place of, read
