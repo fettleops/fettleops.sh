@@ -298,6 +298,7 @@ refuses them (exit status 2).
 | `archive` | path (the kept archive) | `url` or `source`, `sha256`, `into` (both required), `creates`, `owner`, `group`, `stripComponents` (`0`) | `tar` with `gzip`, `xzcat` or `bzip2`, or `unzip`; `curl` or `wget` for a `url` |
 | `package` | name | `present`, `version` (exact or `latest`), `refresh` (index age, `1h`) | apt (Debian, Ubuntu), dnf (RHEL family, Fedora), apk (Alpine) |
 | `upgrade` | mode: `safe` or `full` | `refresh` (index age, `1h`); `timeout` is `1h` | apt, dnf, apk, as for `package` |
+| `reboot` | `if needed` or `on change` | none of its own; `timeout` is `10m`, `delay` `5s`; action `restart` | `systemctl reboot`, `openrc-shutdown`, else `reboot` |
 | `service` | name (and `user`) | `running`, `enabled`, `masked` (systemd), `user` (the user's own systemd manager); actions `start`, `stop`, `restart`, `reload` | systemd, OpenRC |
 | `aptRepository` | name | `uris`, `suites`, `components`, `architectures`, `key` (URL), `keySha256`, `present` | apt (a deb822 `.sources` file and its key) |
 | `rpmRepository` | id | `description` (the id), `baseurl`, `metalink` or `mirrorlist` (one needed), `enabled` (`true`), `gpgcheck` (`true`), `repoGpgcheck` (`false`), `key` (URL), `keySha256`, `present` | dnf (a `.repo` file in `/etc/yum.repos.d` and its key, imported with `rpm --import`) |
@@ -547,8 +548,9 @@ newest versions on an upgraded host; after them, it upgrades what they installed
 an hour unless its `timeout` says otherwise, since a package manager cut off midway leaves its work
 half done.
 
-fettle never reboots. When the host says it needs one, the apply's ending says so, whether or not
-the upgrade had anything to do:
+An `upgrade` never reboots the host; a [`reboot`](#reboot) after it does, when the host needs one.
+Without it, the apply's ending says that a reboot is needed, whether or not the upgrade had
+anything to do:
 
 ```
 note: web1 upgrade safe: a reboot is required (/var/run/reboot-required,
@@ -558,6 +560,111 @@ note: web1 upgrade safe: a reboot is required (/var/run/reboot-required,
 (printed as one line). Debian and Ubuntu say so in `/var/run/reboot-required`; the RHEL family
 through `needs-restarting -r` when it is installed (dnf-utils); on Alpine, a running kernel whose
 modules are gone from `/lib/modules` has been upgraded.
+
+### reboot
+
+`reboot` restarts the host, waits for it to come back, connects again and goes on with the rest of
+the program. Its title says when:
+
+| Title | The host is restarted |
+|---|---|
+| `if needed` | when the system asks for it, by the signs an [upgrade](#upgrade) reports |
+| `on change` | when an `on … -> restart` in its block fires |
+
+After an upgrade, one line restarts the hosts that need it and leaves the others running:
+
+```fettle
+upgrade "safe"
+
+reboot "if needed"
+```
+
+A setting that takes effect at boot triggers the restart when it changes, and only then:
+
+```fettle
+val modules = file "/etc/modules-load.d/wireguard.conf"
+  content = "wireguard\n"
+
+reboot "on change"
+  on modules -> restart
+```
+
+`if needed` takes `on … -> restart` too, and then restarts for either reason. Several roles may each
+declare `reboot "on change"` with a trigger of their own: it is one resource, restarted once, after
+the last of its sources.
+
+**The plan** says that the host will reboot, or that it may, where a package, an upgrade, a command
+or a kind of your own is still to apply before an `if needed`. The summary counts those hosts:
+
+```
+web1 (debian 12, amd64)
+  ~ upgrade safe                                    1 to upgrade
+      ~ libssl3 3.0.14-1~deb12u2 -> 3.0.15-1~deb12u1
+  > reboot if needed                                the host may reboot, if
+    `upgrade safe` makes it necessary
+
+Plan: 1 host; 0 to create, 1 to change, 0 to remove, 0 actions.
+  1 host may reboot.
+```
+
+(the long lines broken here). Whether the host needs the restart is asked again when the apply gets
+there. A second apply does not restart it again.
+
+**The wait** lasts at most `timeout`, ten minutes unless set. Every `delay`, five seconds unless
+set, fettle makes the connection again: host key, login and `become`, with the passwords and
+passphrases it already has. The host is back once it runs another boot than before (the kernel's
+boot id), since a host that answers may be one still going down. Where systemd runs the host, its
+services have until the same `timeout` to finish starting. The host's facts are then gathered again
+for the resources that follow; the program itself is not evaluated again.
+
+```
+web1  changed upgrade safe
+web1  reboot  reboot if needed: waiting up to 10m for the host to come back
+web1  changed reboot if needed
+```
+
+A host that is not back in time is `timed out`, and the rest of its program is skipped:
+
+```
+timed out: web1 reboot if needed (site.fettle:4:3): web1 did not come back from
+  its reboot within 10m: ssh deploy@web1:22: connection refused
+```
+
+To wait for what the host serves as well, put a [`waitFor`](#waitfor-retries-and-delay) after the
+`reboot`.
+
+**When the apply is interrupted** during the wait, or `--host-timeout` ends it, the next apply does
+not restart a host that has restarted since, by fettle or by hand. `--host-timeout` covers the whole
+apply, the wait included, so leave room for it.
+
+**A host on which something has failed is not restarted** in that run, as what failed may be what it
+needs to boot. The reboot is skipped, and one that a change asked for stays pending for the next
+apply. A host that still asks for a reboot after one is reported with a `note:` and is not restarted
+for the same reason again.
+
+**On several hosts**, a host keeps its place in its batch until it is back. Without a `rollout`, up
+to `--parallel` hosts restart at the same time, so give a group that serves something a
+[rollout](#rollouts-failure-limits-and-timeouts):
+
+```fettle
+group web
+  rollout = Batches(size = 1, maxFailures = 0)
+  host web1 at "203.0.113.10"
+  host web2 at "203.0.113.11"
+```
+
+**A host that cannot be restarted from here** cannot be planned, and the plan says why:
+
+- the machine fettle runs on, with `--local` or over SSH. Leave the resource out with
+  `--skip 'reboot if needed'` and restart it yourself;
+- a login that does not become root;
+- a container whose first process is not an init, which only its manager can restart. One with an
+  init comes back if its manager is set to start it again;
+- for `if needed`, a RHEL family host without `needs-restarting`. Declare `package "dnf-utils"`
+  before the `reboot` (`dnf5-plugins` on Fedora 41 and later).
+
+`fettle check` refuses any other title (E0540), `retries` (E0541), since the wait already tries
+until its `timeout`, and an `on change` with no `on` (E0542).
 
 ### command
 
