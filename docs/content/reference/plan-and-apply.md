@@ -88,8 +88,8 @@ Plan: 1 host; 1 to create, 1 to change, 0 to remove, 0 actions.
 
 ### A path's directory
 
-A `file`, `directory`, `symlink`, `download` or `archive` creates its own path and nothing above
-it. The directory it is created in (and an `archive`'s `into`, when that is to be made) must
+A `file`, `directory`, `symlink`, `download`, `archive` or `venv` creates its own path and nothing
+above it. The directory it is created in (and an `archive`'s `into`, when that is to be made) must
 already be a directory on the host, or be declared by a `directory` of the same host, which the
 path then comes after, or be left to a resource that applies before the path and may make it.
 Otherwise the resource cannot be planned, its `x` line naming the directory and where the resource
@@ -103,7 +103,8 @@ tory /srv/app/site does not exist on the host and is not declared (main.fettle:4
 ```
 
 A resource that may make a directory fettle cannot see in advance is a `package`, a `command`, an
-`archive`, a `gitCheckout` at, under or above the directory, a `user` whose home it is, and a
+`archive`, a `gitCheckout` at, under or above the directory, a `venv` at or above it, a `user`
+whose home it is, and a
 resource of a [custom kind](/reference/custom-kinds/) whose `makes` names the directory or one
 below it. When one of them comes before the path in the host's order and the plan finds it still to
 apply, the missing directory is left to it, and the path's line says so. On a fresh host,
@@ -119,7 +120,7 @@ The line names the likely makers only. A package or command is likely when its n
 archive's: the file name of its path) is a component of the directory's path, or such a component
 followed by a digit, `-` or `.`: `nginx` and `nginx-extras` for `/etc/nginx/sites-available`,
 `php8.3-fpm` for `/etc/php/8.3/fpm`, `postgresql` for `/etc/postgresql/16/main`. A
-`gitCheckout`, a `user` and a resource whose `makes` names the directory always are. When none is
+`gitCheckout`, a `venv`, a `user` and a resource whose `makes` names the directory always are. When none is
 likely, all of them are named if there are at most three, else the first and the last with a
 count:
 
@@ -311,6 +312,9 @@ refuses them (exit status 2).
 | `rpmRepository` | id | `description` (the id), `baseurl`, `metalink` or `mirrorlist` (one needed), `enabled` (`true`), `gpgcheck` (`true`), `repoGpgcheck` (`false`), `key` (URL), `keySha256`, `present` | dnf (a `.repo` file in `/etc/yum.repos.d` and its key, imported with `rpm --import`) |
 | `cron` | name | `schedule`, `command` (both needed unless `present = false`), `user` (`root`), `environment` (`{string: string}`), `present` | a file in `/etc/cron.d` (Vixie cron, cronie), or the user's crontab (BusyBox crond) |
 | `gitCheckout` | path | `repo` (required); one of `revision` (a full commit SHA-1), `branch` or `tag`; `update` (`true`), `owner`, `group`, `depth`, `present` | `git` |
+| `venv` | path | `packages` (names for pip), `requirements` (a file on the host), `python` (`python3`), `owner`, `group`, `present` | Python 3.8 or later with `venv`, and `pip` |
+| `nodeModules` | the project's directory | `dev` (`true`), `owner`, `present` | `npm ci` |
+| `npmPackage` | name | `version` (exact or `latest`), `present` | `npm install --global` |
 | `waitFor` | `port <n>`, an `http://` or `https://` URL, or an absolute path | `address` (a port's host, `127.0.0.1`), `status` (a URL's, any 2xx), `contains`; `timeout` is `5m`, `delay` `1s` | `bash`, `/proc/net/tcp` or `nc` for a port; `curl` or `wget` for a URL |
 | `sysctl` | key (`net.ipv4.ip_forward`) | `value` (needed unless `present = false`), `present` | `/proc/sys` and a drop-in in `/etc/sysctl.d` |
 | `hostname` | the host name | none | `hostnamectl` (systemd), else `/etc/hostname` and `hostname` |
@@ -875,7 +879,8 @@ the directory.
 `mode = 0o600` keeps both; a field it leaves out is the directory's. Some things are left whole:
 
 - a directory below with `recurse = true` of its own;
-- a `gitCheckout`, which has its own `owner` and `group`;
+- a `gitCheckout` and a `venv`, which have their own `owner` and `group`, and the `node_modules` of a
+  `nodeModules`;
 - the `home` of a `user` other than the owner, and an `authorizedKey`'s `path`;
 - every `.ssh` directory, as `sshd` ignores keys with the wrong owner or mode;
 - any file system mounted below, with its mount point.
@@ -995,6 +1000,234 @@ after every change. A host without `git` cannot be planned unless a package stil
 before the checkout; a checkout comes after a `package "git"` by itself, and after the directory of
 its path or above it. git never prompts: a private repository uses the owner's own SSH key and
 `known_hosts` (declare them as `file`s, the key a `secret`), and fettle forwards no agent.
+
+### venv
+
+A `venv` is a Python virtual environment at its path with what pip installs into it. List the
+packages, each a name with the version you pin:
+
+```fettle
+package "python3-venv"
+
+venv "/srv/app/venv"
+  packages = ["gunicorn==23.0.0", "uvicorn[standard]", "django>=5,<6"]
+  owner = "app"
+```
+
+Or name the requirements file of the application, which lies on the host: in a checkout, or put
+there by a `file`. The service restarts when anything in the environment changes:
+
+```fettle
+gitCheckout "/srv/app"
+  repo = "https://github.com/example/app.git"
+  branch = "main"
+  owner = "app"
+
+val env = venv "/srv/app/venv"
+  requirements = "/srv/app/requirements.txt"
+  owner = "app"
+
+service "app"
+  on env -> restart
+```
+
+`packages` and `requirements` may both be set; pip resolves them together. The unit runs
+`/srv/app/venv/bin/gunicorn`; nothing needs to be activated.
+
+```text
+ ~ venv /srv/app/venv gunicorn 22.0.0 -> 23.0.0, requirements.txt changed
+ > service app restart (venv /srv/app/venv)
+```
+
+**What the plan compares.** The environment's own Python reads what is installed, with no network.
+Names, versions and extras compare as pip compares them: `Flask_Login` is `flask-login`, `1.0` is
+`1.0.0`, and `uvicorn[standard]` is met once the packages of the extra are there. A requirement with
+no version is met by any: pin versions, as a newer release on PyPI never shows in a plan. The plan
+names at most five packages and counts the rest.
+
+**When the requirements file changes.** The environment keeps the SHA-256 of the file, and of those
+it includes with `-r` and `-c`, in `.fettle`. Another hash installs again, and so does a listed
+package that someone removed by hand. Lines that name a URL, a path or a git repository are
+followed by that hash alone. A package no longer listed stays installed, as with
+`pip install -r`; to start clean, remove the environment and apply again.
+
+**Who runs pip.** Packages run code when they are installed, so pip runs as `owner`, to whom the
+environment belongs. Without `owner` it is the account the environment belongs to already, or for
+a new one the owner of the directory it is made in. Use `owner = "root"` for an environment its
+service must not be able to change; pip then runs as root. The account must be able to read the
+requirements file. A private index is set in that account's `~/.config/pip/pip.conf`, or for every
+account in `/etc/pip.conf`; declare it as a `file`, with a password in it as a `secret`. pip's
+cache is the account's, or a temporary directory for an account with no home of its own.
+
+**What makes it.** `python` is the command or path of the Python to use (`python = "python3.12"`).
+On Debian and Ubuntu it needs the package `python3-venv` (`python3.12-venv`), on the RHEL family and
+Fedora `python3` (`python3.12`), on Alpine `python3`. A host without it cannot be planned unless a
+package still to apply comes before, and the message names the package. Python 3.8 is the oldest a
+`venv` takes: RHEL 8's `python3` is 3.6, so install `python3.12` there and name it.
+
+**Where to put it under SELinux.** On Fedora and the RHEL family, SELinux does not let systemd start
+a program that lies under `/srv`: the service fails with `status=203/EXEC` and `Permission denied`.
+Make the environment of a service under `/opt`, where programs may run. The application itself can
+stay in `/srv`:
+
+```fettle
+val env = venv "/opt/app"
+  requirements = "/srv/app/requirements.txt"
+  owner = "app"
+```
+
+The unit then runs `/opt/app/bin/gunicorn`, with `WorkingDirectory=/srv/app`.
+
+The environment is made anew, with all its packages, when its Python is gone or is another version
+than it was made with (after a release upgrade, say), or when `python` names another version:
+
+```text
+ ~ venv /srv/app/venv rebuild: its Python 3.11 is gone
+```
+
+An install that fails leaves the environment as pip left it. The next plan shows
+`finish an interrupted install`, though the packages may look right.
+
+A `venv` comes after the `package` of its Python, its `user` and `group`, the directory or
+`gitCheckout` it lies in, and every resource that makes or edits the requirements file. The
+directory above it must be there. A path that holds other files cannot be planned.
+`present = false` removes the environment.
+
+In `packages`, anything but a name with extras and versions is `E0550`; the same package twice is
+`E0551`. URLs, paths, options and conditions belong in a requirements file.
+
+**Not into the system's Python.** fettle has no field for that: pip would change the packages that
+the system's own programs use. Debian 12, Ubuntu 23.04, Alpine 3.19 and later refuse it themselves
+(`externally-managed-environment`). Install the distribution's package (`package "python3-requests"`), or
+make a `venv`; a tool gets one of its own, with a `symlink` to its command:
+
+```fettle
+venv "/opt/httpie"
+  packages = ["httpie==3.2.4"]
+
+symlink "/usr/local/bin/http"
+  target = "/opt/httpie/bin/http"
+```
+
+**Other Python tools.** A `command` installs with Poetry or uv. This one runs when the checkout
+changes:
+
+```fettle
+val app = gitCheckout "/srv/app"
+  repo = "https://github.com/example/app.git"
+  branch = "main"
+  owner = "app"
+
+command "uv sync"
+  run = cmd"runuser -u app -- uv sync --frozen --directory /srv/app"
+  on app -> run
+```
+
+### nodeModules
+
+`nodeModules` installs the dependencies of a Node.js project from its lock file, with `npm ci`. Its
+title is the directory of the project:
+
+```fettle
+package "npm"
+
+gitCheckout "/srv/app"
+  repo = "https://github.com/example/app.git"
+  branch = "main"
+  owner = "app"
+
+val deps = nodeModules "/srv/app"
+  dev = false
+  owner = "app"
+
+service "app"
+  on deps -> restart
+```
+
+The lock file is `npm-shrinkwrap.json` if there is one, else `package-lock.json`. A project without
+either cannot be planned: `npm install` writes the lock file, and you commit it. `dev = false`
+leaves out the development dependencies.
+
+npm runs when the lock file changes, when `dev` changes, when Node.js has another major version
+(compiled packages are built for one), and when a direct dependency is missing or has another
+version than the lock file's. The plan needs no network:
+
+```text
+ ~ nodeModules /srv/app express 4.21.2 -> 5.1.0, package-lock.json changed
+```
+
+`npm ci` empties `node_modules` first and installs everything again, so an application that is
+running may miss files meanwhile. What it installed is recorded in `node_modules/.fettle`. The
+record is gone while npm works, so an install that failed is found by the next plan.
+
+npm runs the install scripts of the packages, so it runs as `owner`, or without one as the account
+the project's directory belongs to. That account must be able to write to the directory. Its
+`~/.npmrc` and the project's `.npmrc` name a private registry and its token.
+
+A `nodeModules` comes after the `gitCheckout`, `archive` or `directory` of its project, any resource
+that makes `package.json`, the lock file or `.npmrc`, its `user`, and the package that brings npm.
+`present = false` removes `node_modules`.
+
+Build the application with a `command` that the install starts:
+
+```fettle
+command "build the app"
+  run = cmd"runuser -u app -- npm --prefix /srv/app run build"
+  on deps -> run
+```
+
+**Yarn and pnpm.** A `command` installs with them when the checkout changes:
+
+```fettle
+val app = gitCheckout "/srv/app"
+  repo = "https://github.com/example/app.git"
+  branch = "main"
+  owner = "app"
+
+command "pnpm install"
+  run = cmd"runuser -u app -- pnpm --dir /srv/app install --frozen-lockfile"
+  on app -> run
+```
+
+### npmPackage
+
+An `npmPackage` is a command that npm installs for the whole host:
+
+```fettle
+package "npm"
+
+npmPackage "pm2"
+  version = "5.4.2"
+
+npmPackage "@angular/cli"
+  version = "latest"
+```
+
+Without `version`, any version installed will do, and no network is needed to plan. An exact version
+is compared with the one installed. For `latest` the plan asks the registry, so the plan shows the
+version the apply installs; a registry that does not answer makes it one that cannot be planned. A
+range or a tag (`^5.4.0`, `next`) is `E0554`, and a name npm does not take, or one with its version
+in it (`pm2@5.4.2`), is `E0553`.
+
+```text
+ ~ npmPackage pm2 5.4.1 -> 5.4.2
+```
+
+It is installed under npm's global prefix (`/usr/local` on Debian, Ubuntu, the RHEL family and
+Alpine) by the account fettle applies as, which is root with `become`. Install scripts of a global
+package run on behalf of root: install only those you trust with the host. An npm that a version
+manager such as nvm put in a user's home is not used, as it is not on the host's `PATH`.
+
+An `npmPackage` comes after `package "npm"` and any package whose name begins with `nodejs`. An
+install that was cut short is found by the next plan. `present = false` removes the package.
+
+**Gems, Composer and others.** A `command` with a guard installs what has no kind:
+
+```fettle
+command "bundler"
+  run = cmd"gem install --no-document bundler -v 2.5.22"
+  unless = cmd"gem list --installed --exact bundler --version 2.5.22"
+```
 
 ### cron
 
