@@ -1,0 +1,63 @@
+{
+  "name": "hocon",
+  "scopeName": "source.hocon",
+  "patterns": [
+    { "include": "#comment" },
+    { "include": "#include" },
+    { "include": "#key" },
+    { "include": "#value" }
+  ],
+  "repository": {
+    "comment": {
+      "patterns": [
+        { "name": "comment.line.number-sign.hocon", "match": "#.*$" },
+        { "name": "comment.line.double-slash.hocon", "match": "//.*$" }
+      ]
+    },
+    "include": {
+      "match": "^\\s*(include)\\b(?=\\s*(?:\"|required|file|url|classpath))",
+      "captures": { "1": { "name": "keyword.control.include.hocon" } }
+    },
+    "key": {
+      "patterns": [
+        {
+          "match": "(\"(?:[^\"\\\\]|\\\\.)*\"|[A-Za-z_][\\w-]*(?:\\.[\\w-]+)*)(?=\\s*(?:\\{|=|:|\\+=))",
+          "captures": { "1": { "name": "entity.name.tag.hocon" } }
+        }
+      ]
+    },
+    "value": {
+      "patterns": [
+        {
+          "name": "string.quoted.triple.hocon",
+          "begin": "\"\"\"",
+          "end": "\"\"\"+"
+        },
+        {
+          "name": "string.quoted.double.hocon",
+          "begin": "\"",
+          "end": "\"|$",
+          "patterns": [
+            { "name": "constant.character.escape.hocon", "match": "\\\\(?:u[0-9A-Fa-f]{4}|.)" }
+          ]
+        },
+        {
+          "name": "variable.other.substitution.hocon",
+          "match": "\\$\\{\\??[^}]*\\}"
+        },
+        {
+          "name": "constant.language.hocon",
+          "match": "(?<![\\w.-])(?:true|false|null)(?![\\w.-])"
+        },
+        {
+          "name": "constant.numeric.hocon",
+          "match": "(?<![\\w.-])-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?(?![\\w.-])"
+        },
+        { "name": "keyword.operator.assignment.hocon", "match": "\\+=|=|:" },
+        { "name": "punctuation.section.braces.hocon", "match": "[{}]" },
+        { "name": "punctuation.section.brackets.hocon", "match": "[\\[\\]]" },
+        { "name": "punctuation.separator.hocon", "match": "," }
+      ]
+    }
+  }
+}
