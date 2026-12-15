@@ -225,8 +225,10 @@ refuses them (exit status 2).
 | `lineInFile` | path and line | `line` (required), `replaces`, one of `insertAfter`, `insertBefore` and `atStart`, `validate`, `present` | POSIX shell and `awk` |
 | `blockInFile` | path and name | `name` (required), `block` (needed unless `present = false`), `comment` (`"#"`), `commentEnd`, one of `insertAfter`, `insertBefore` and `atStart`, `validate`, `present` | POSIX shell and `awk` |
 | `replaceInFile` | path and pattern | `pattern` and `replacement` (both required), `onlyAfter`, `onlyBefore`, `validate` | POSIX shell and `cksum` |
+| `iniSetting` | path, section and option | `option` (required), `section`, `value`, `separator`, `validate`, `present` | POSIX shell and `cksum` |
 | `user` | name | `present`, `uid`, `group`, `groups` (exclusive), `shell`, `home`, `system`, `authorizedKeys` (exclusive), `password` (a crypt hash, string or secret) | shadow utilities or busybox |
 | `group` | name | `present`, `gid`, `system` | shadow utilities or busybox |
+| `authorizedKey` | user and key | `key` (required), `options`, `path`, `present` | POSIX shell and `cksum` |
 | `command` | name | `run` (required), `creates`, `removes`, `unless`, `onlyIf`, `always`, `okStatus` (`[0]`), `failIfOutputHas`; action `run` | POSIX shell |
 | `download` | path | `url`, `sha256` (both required), `owner`, `group`, `mode` | `curl` or `wget` |
 | `archive` | path (the kept archive) | `url` or `source`, `sha256`, `into` (both required), `creates`, `owner`, `group`, `stripComponents` (`0`) | `tar` with `gzip`, `xzcat` or `bzip2`, or `unzip`; `curl` or `wget` for a `url` |
@@ -236,7 +238,7 @@ refuses them (exit status 2).
 | `aptRepository` | name | `uris`, `suites`, `components`, `architectures`, `key` (URL), `keySha256`, `present` | apt (a deb822 `.sources` file and its key) |
 | `rpmRepository` | id | `description` (the id), `baseurl`, `metalink` or `mirrorlist` (one needed), `enabled` (`true`), `gpgcheck` (`true`), `repoGpgcheck` (`false`), `key` (URL), `keySha256`, `present` | dnf (a `.repo` file in `/etc/yum.repos.d` and its key, imported with `rpm --import`) |
 | `cron` | name | `schedule`, `command` (both needed unless `present = false`), `user` (`root`), `environment` (`{string: string}`), `present` | a file in `/etc/cron.d` (Vixie cron, cronie), or the user's crontab (BusyBox crond) |
-| `gitCheckout` | path | `repo`, `revision` (a full commit SHA-1; both required), `owner`, `group`, `depth`, `present` | `git` |
+| `gitCheckout` | path | `repo` (required); one of `revision` (a full commit SHA-1), `branch` or `tag`; `update` (`true`), `owner`, `group`, `depth`, `present` | `git` |
 | `waitFor` | `port <n>`, an `http://` or `https://` URL, or an absolute path | `address` (a port's host, `127.0.0.1`), `status` (a URL's, any 2xx), `contains`; `timeout` is `5m`, `delay` `1s` | `bash`, `/proc/net/tcp` or `nc` for a port; `curl` or `wget` for a URL |
 | `sysctl` | key (`net.ipv4.ip_forward`) | `value` (needed unless `present = false`), `present` | `/proc/sys` and a drop-in in `/etc/sysctl.d` |
 | `hostname` | the host name | none | `hostnamectl` (systemd), else `/etc/hostname` and `hostname` |
@@ -660,7 +662,7 @@ itself or to other files in it.
 
 ### gitCheckout
 
-A `gitCheckout` is a git working tree pinned to one commit:
+A `gitCheckout` is a git working tree at one commit, pinned or followed:
 
 ```fettle
 package "git"
@@ -672,9 +674,40 @@ gitCheckout "/srv/app"
   depth = 1
 ```
 
-`revision` is the commit's full 40-digit SHA-1, never a branch or a tag, so every run checks out the
-same tree; anything else is `E0265` at `fettle check`. The plan shows a move as
-`revision <old> -> <new>`. fettle never discards work in a checkout: changed tracked files, or
+`revision` is the commit's full 40-digit SHA-1, so every run checks out the same tree; anything
+else is `E0265` at `fettle check`. To follow a branch, write `branch` instead; a tag, `tag`.
+Exactly one of the three is set (`E0245` for none, `E0440` for two), and a name git would not take
+is `E0441`:
+
+```fettle
+val app = gitCheckout "/srv/app"
+  repo = "https://github.com/example/app.git"
+  branch = "main"
+  owner = "app"
+
+service "app"
+  on app -> restart
+```
+
+The plan reads the branch or tag on the host, with `git ls-remote` run as the account git runs as,
+so the host's network and deploy key answer it, and shows the commit it names (an annotated tag
+peeled to its commit):
+
+```text
+ ~ gitCheckout /srv/app revision 9fceb02d0ae5 -> 4f2a8c1e7b3d (branch main)
+ > service app restart (gitCheckout /srv/app)
+```
+
+The apply checks out that commit, never a newer one pushed after the plan read it; the next run
+moves to that. A move is a change, so the checkout's triggers fire, and with the branch where it
+was a second plan shows no change. A branch or tag the repository does not hold (one deleted
+upstream), or a repository that cannot be read, cannot be planned, and the checkout stays as it
+is. `update = false`, Ansible's `update: no`, makes a missing checkout and then leaves it at its
+commit: the repository is not read again, and the checkout's files are its own; only `owner` and
+`group` are still kept.
+
+The plan shows a move as `revision <old> -> <new>`. fettle never discards work in a checkout:
+changed tracked files, or
 commits on HEAD that no remote-tracking ref, tag or fettle's record holds, cannot be planned. git
 never prompts: a private repository uses the owner's own SSH key and `known_hosts`, and fettle
 forwards no agent.
@@ -798,6 +831,105 @@ to the control machine and back: a file over 16 MiB, or one that is not UTF-8 te
 planned, and the step writes only while the file is still the one the plan read. A
 `replaceInFile` never creates its file, and it comes after the `lineInFile`s and `blockInFile`s of
 its path, so one of those declared after it is an error.
+
+### iniSetting
+
+An `iniSetting` is one option of one section of an INI file, Ansible's `ini_file`: `my.cnf`,
+`php.ini`, `dnf.conf`, a `.gitconfig`. The rest of the file is left as it is.
+
+```fettle
+iniSetting "/etc/mysql/my.cnf"
+  section = "mysqld"
+  option = "bind-address"
+  value = "127.0.0.1"
+
+iniSetting "/etc/mysql/my.cnf"
+  section = "mysqld"
+  option = "skip-name-resolve"
+
+iniSetting "/etc/dnf/dnf.conf"
+  section = "main"
+  option = "max_parallel_downloads"
+  value = "10"
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `option` | (required) | The option's name |
+| `section` | none | The section; none for the options before the first `[section]` header |
+| `value` | none | The value; none writes the option bare, as `skip-name-resolve` |
+| `separator` | the line's own | How the line joins option and value: `"="`, `" = "` |
+| `validate` | none | A command that checks the staged file, as a `file`'s does |
+| `present` | `true` | `false` removes the option from its section |
+
+The first line of the option in its section is the setting's. A different value is replaced in
+place, and the line keeps its indent and its spacing (`user=mysql` stays without spaces) unless
+`separator` is set; any later line of the same option in that section is removed. An option the
+section lacks is added after the section's last option, with its indent; a section the file lacks
+is added at the end, after a blank line. With `present = false` every line of the option in its
+section is removed, and the section header stays even when nothing is left under it.
+
+Comment lines, starting with `;` or `#`, are never edited: a commented-out `# port = 3306` stays a
+comment, and the setting's line is added beside it. Section and option names are compared
+exactly, case included. An option's name ends at the line's first `=`, so a value may hold `=`.
+Values are compared without the spaces around them. A file with CRLF line ends gets CRLF lines,
+and a last line with no line break keeps having none. `fettle check` refuses a name or value that
+would not read back as written, such as an option holding `=` or a value with a line break.
+
+An `iniSetting` is its path, its section and its option, so the plan names it
+`iniSetting /etc/mysql/my.cnf "[mysqld] bind-address"` and says `1 line changed`, `1 line added`
+or `section and line added`. It edits as a `replaceInFile` does, on the control machine, and the
+step writes only while the file is still the one the plan read. The settings and replacements of
+a path apply in the order declared, after its `lineInFile`s and `blockInFile`s. A setting never
+creates its file: a `file` with only a `mode` before it makes an empty one for it to fill.
+
+### authorizedKey
+
+An `authorizedKey` is one SSH key in a user's `~/.ssh/authorized_keys`, Ansible's
+`authorized_key`. The rest of the file is left as it is, so it suits a user the program does not
+declare: `root`, a cloud image's `ubuntu` or `fedora`, an account a package created.
+
+```fettle
+authorizedKey "deploy"
+  key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGJ5… ci@build"
+
+authorizedKey "root"
+  key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK9x… backup@vault"
+  options = """from="10.0.0.0/8",no-pty,command="/usr/bin/backup""""
+
+authorizedKey "ubuntu"
+  key = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQC7… old@laptop"
+  present = false
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `key` | (required) | One public key line, as the `.pub` file holds it: type, key, comment |
+| `options` | none | What the line holds before the key, as sshd reads it: `no-pty,from="…"` |
+| `path` | `~/.ssh/authorized_keys` | Another file: absolute, or from the user's home |
+| `present` | `true` | `false` removes every line of the key |
+
+The title is the user, and the user's home comes from the host, not from a guess. A key is its
+user, its type and its base64: a different comment or different `options` rewrite the key's line
+in place, and a later copy of the key is removed. A new key is added at the end of the file. Other
+keys, comments and blank lines are never touched and keep their order, and a file with CRLF line
+ends gets CRLF lines.
+
+`fettle check` refuses a private key, a line that is not a public key (an unknown type, base64 that
+is not a key of that type, options written before the type, more than one line), `options` with a
+space outside double quotes, and a `path` holding `%u` or another of sshd's tokens, which fettle
+does not expand. Write the options with a `"""…"""` string when they hold quotes, as above.
+
+A missing `~/.ssh` and file are made, owned by the user, modes 0700 and 0600, and a file or
+`~/.ssh` with another owner or mode is put back. Any other directory of `path` must already exist.
+A symlink at `~/.ssh` or at the file is refused. The key comes after the `user` of its name, and a
+user the host does not have cannot be planned unless such a `user` before it creates it; the plan
+then says `key added (no user deploy yet)`.
+
+A `user` with `authorizedKeys` owns the whole file and replaces it on every run, so an
+`authorizedKey` of the same user's default file is an error: declare its keys in one place or the
+other. The plan names a key `authorizedKey deploy "ssh-ed25519 AAAA…"` and says `key added`,
+`key changed`, `key removed` or `ownership and modes`.
 
 ### sysctl
 
