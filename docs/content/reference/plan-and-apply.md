@@ -180,8 +180,9 @@ Every resource is applied in order: probed again, changed, and probed once more 
   such a change, the action is written to the host's pending record (`/var/lib/fettle/pending`, or
   `~/.local/state/fettle/pending` for a non-root login) and cleared once the action has run, so an
   action a failed run left behind runs on the next one; an action whose source failed is skipped
-  and stays pending. A restart asked for in the same run as a reload or a start does both, after
-  the sources of all of them.
+  and stays pending. Programs applied to one host share its record: an action whose resource this
+  program does not declare stays there for the program that does. A restart asked for in the same
+  run as a reload or a start does both, after the sources of all of them.
 
 ### Triggers and order
 
