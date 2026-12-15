@@ -269,6 +269,14 @@ web1, web2, db1: done in 6 s. 2 changed, 1 failed, 0 unreachable. 1 host not run
   host is skipped.
 - `--host-timeout 30s` (on `plan` and `apply`; units `ms`, `s`, `m`, `h`, `d`) bounds a host's
   planning and, separately, its applying; a host past it is `timed out`, its session closed.
+  The end of the apply names the limit and the resource at work, and says so when the host was
+  restarting:
+
+  ```
+  timed out: web1: it ran longer than --host-timeout, 8s, while applying
+    reboot if needed (site.fettle:4:3), waiting for the host to come back
+  ```
+
 - Every resource has a `timeout` field (`timeout = 30m`; ten minutes by default) bounding its change
   and each action on it. One that runs longer is `timed out`, and as its session cannot be trusted,
   the rest of that host is skipped.
