@@ -55,7 +55,8 @@ ith `.stdin(…)`; `secret.concat` joins text to a secret
 ```
 
 No encoder (`toJson`, `toYaml`, …) writes a secret either. `secret.file("~/secrets/a.key")` reads a
-secret from a plain local file at run time instead of from a vault.
+secret from a plain local file at run time instead of from a vault; a relative path is read
+relative to the project, wherever fettle is run from.
 
 ## The vault command
 
