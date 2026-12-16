@@ -784,8 +784,10 @@ plan when computed. `unless` and `onlyIf` take neither: their status is their an
 
 In `run`'s shell text (`sh"…"` or `sh"""…"""`) each interpolation is quoted as one word, and a
 list standing alone as a word, outside any quotes, gives each of its elements a word of its own,
-as in `cmd"…"`; an empty list gives none. So a list of options built with `map` goes straight into
-the command:
+as in `cmd"…"`; an empty list gives none. A word ends at white space or the shell's `;`, `&`, `|`,
+`)`, `<` and `>`, and starts after white space or `;`, `&`, `|` and `(`, so
+`for x in $xs; do echo "$$x"; done` loops over the elements. A list of options built with `map`
+goes straight into the command:
 
 ```fettle
 role app(name: string, ports: [string])

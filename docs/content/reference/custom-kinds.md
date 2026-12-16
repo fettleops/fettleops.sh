@@ -26,6 +26,12 @@ required unless they have a default. Every resource of the kind also takes `time
 and may be the source of another resource's `on … -> action`. A reference to one
 (`val g = gitConfig "…"`) reads its parameters as fields (`g.value`).
 
+A parameter may share a kind's name, as the built-in `user`'s `group` field shares the kind
+`group`'s: a kind is named only before a resource's title, where no value stands, so
+`kind container(name: string, image: string)` beside `kind image(name: string)` is clear. The same
+holds for a role's parameter and any `val`. Every other top-level name, a role's, a function's, a
+type's or a module's `val`, still cannot be taken (E0246).
+
 ### Parameters that identify a resource
 
 A resource of a kind is identified by its title, so declaring one title twice on a host is one
@@ -193,5 +199,6 @@ kind firewalldService(name: string, allowed: bool = true)
 ```
 
 A `val` is seen only by the lines after it (E0305 names one used above it), shadows nothing (a
-parameter, `probe`, another `val` or a module's name is E0246), and takes no part's name (`ok`,
+parameter, `probe`, another `val` or a module's name other than a kind's is E0246), and takes no
+part's name (`ok`,
 `show`, `makes`: E0303). One never used is a warning (W0216).
