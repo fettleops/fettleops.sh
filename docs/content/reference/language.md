@@ -158,6 +158,14 @@ is a table, and stop the plan (E0272) on one that is not. It is not interpolated
 order, the order its literal is written in, so the same program writes the same text and a replan
 shows no change.
 
+## References to resources: ref
+
+A custom kind's parameter may name another resource by its title: its type is `ref` and a kind,
+alone, in a list or optional (`ref network`, `[ref network]`, `ref network?`). The value is a
+`string`, the title, and the resource is ordered after the one it names. See
+[parameters that name another resource](/reference/custom-kinds/#parameters-that-name-another-resource).
+`ref` is a type only there (E0336).
+
 ## Values over lines
 
 Any value after `=` may start on the line under it, alone in the block indented below: a resource's
