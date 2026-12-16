@@ -1,6 +1,6 @@
 ---
 title: The language
-summary: Strings and interpolation, comments, lists and maps, values over lines, optional values, modules and private, patterns and assert.
+summary: Strings and interpolation, paths and strings, comments, lists and maps, values over lines, optional values, modules and private, patterns and assert.
 weight: 55
 ---
 
@@ -29,6 +29,28 @@ role app(dir: path, name: string, domain: string)
 
 A regex, `re"…"`, is the exception: there any other `$` is the regex's end anchor, and a backslash
 is the regex's own (see [regular expressions](/reference/functions/#regular-expressions)).
+
+In a command, `sh"…"` or `cmd"…"`, a list interpolated as a word of its own, outside any quotes,
+gives each element a word, quoted as one interpolation is; anywhere else a list is E0287 (see
+[command](/reference/plan-and-apply/#command)). In a plain string a list is E0203: write
+`${xs.mkString(" ")}`.
+
+### Paths and strings
+
+A string may stand where a `path` is wanted, and a path where a `string` is: a path is its text
+as a string parameter or field, beside a string in a list or with `+`, and in an interpolation, and
+a `[path]` is a `[string]`. A path equals the string of its text. Where a path is wanted it stays
+one, and two paths are joined with `pathJoin`, not `+`:
+
+```fettle
+role app(envFile: path, name: string)
+  val args = ["--env-file", envFile]
+  command "start"
+    run = cmd("docker", "run", "--name", name, args, "nginx")
+    always = true
+```
+
+`args` is a `[string]`.
 
 ### Text over lines
 
@@ -150,8 +172,8 @@ run = match site.email
 
 The branches of an `if` and the arms of a `match` give one type, in whatever order they come. An
 empty list or map takes the type of a list or map beside it; `none` beside a `string` makes a
-`string?`; and an arm that is a `fail(…)` gives no value, so the others give the type. Two types
-neither of which stands for the other are E0203:
+`string?`; a `path` beside a `string` makes a `string`; and an arm that is a `fail(…)` gives no
+value, so the others give the type. Two types neither of which stands for the other are E0203:
 
 ```fettle
 role app(envFile: string?)
@@ -208,3 +230,16 @@ the host is planned and its condition is false, that host's plan stops with the 
 `fail` stops it: E0315 at the `assert`, the host not planned, the other hosts planned, exit status 1.
 Without `else` the message is `assertion failed: ` followed by the condition as `fettle fmt` writes
 it.
+
+An arm of a `match` among a role's lines may be `fail` and its message, on the arm's own line,
+in any place among the arms; where the host takes that arm its plan stops in the same way:
+
+```fettle
+role proxy(engine: string)
+  match engine
+    "nginx" ->
+      package "nginx"
+    "caddy" ->
+      package "caddy"
+    _ -> fail "no proxy named $engine"
+```

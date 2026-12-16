@@ -781,6 +781,35 @@ the text. A command that handles a secret shows none of its output. A status out
 empty list is E0293 and an empty `failIfOutputHas` E0294, at `fettle check` when written out and at
 plan when computed. `unless` and `onlyIf` take neither: their status is their answer.
 
+In `run`'s shell text (`sh"…"` or `sh"""…"""`) each interpolation is quoted as one word, and a
+list standing alone as a word, outside any quotes, gives each of its elements a word of its own,
+as in `cmd"…"`; an empty list gives none. So a list of options built with `map` goes straight into
+the command:
+
+```fettle
+role app(name: string, ports: [string])
+  val args = ports.map(p -> "--publish=$p")
+  command "recreate"
+    run = sh"""
+      docker rm -f $name
+      docker run -d --name $name $args nginx
+      """
+    always = true
+```
+
+With `app("web", ["80"])`, `fettle graph` shows the shell text it runs, the `=` putting the
+option in quotes; with `["80", "443"]` it would run two `--publish` options:
+
+```
+1. command "recreate"
+     run = sh("docker rm -f web\ndocker run -d --name web '--publish=80' nginx")
+     always = true
+```
+
+A list inside quotes (`"$args"`) or joined to other text (`x$args`) has no one place for its
+words and is E0287; build one word with `mkString` instead (`${args.mkString(",")}`). A secret in
+a list is refused as any secret in a command's arguments is (E0209): pass it with `.stdin(…)`.
+
 ### waitFor, retries and delay
 
 `waitFor` waits for a condition on the host before what follows it runs, and changes nothing. Its
