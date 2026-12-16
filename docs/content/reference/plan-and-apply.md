@@ -365,8 +365,9 @@ refuses them (exit status 2).
 | `blockInFile` | path and name | `name` (required), `block` (needed unless `present = false`), `comment` (`"#"`), `commentEnd`, one of `insertAfter`, `insertBefore` and `atStart`, `validate`, `present` | POSIX shell and `awk` |
 | `replaceInFile` | path and pattern | `pattern` and `replacement` (both required), `onlyAfter`, `onlyBefore`, `validate` | POSIX shell and `cksum` |
 | `iniSetting` | path, section and option | `option` (required), `section`, `value`, `separator`, `validate`, `present` | POSIX shell and `cksum` |
-| `user` | name | `present`, `uid`, `group`, `groups` (exclusive), `shell`, `home`, `system`, `authorizedKeys` (exclusive), `password` (a crypt hash, string or secret) | shadow utilities or busybox |
+| `user` | name | `present`, `uid`, `group`, `groups` (exclusive; one group: [`groupMember`](#groupmember)), `shell`, `home`, `system`, `authorizedKeys` (exclusive), `password` (a crypt hash, string or secret) | shadow utilities or busybox |
 | `group` | name | `present`, `gid`, `system` | shadow utilities or busybox |
+| `groupMember` | group and user | `user` (required), `present` | shadow utilities or busybox |
 | `authorizedKey` | user and key | `key` (required), `options`, `path`, `present` | POSIX shell and `cksum` |
 | `command` | name | `run` (required), `creates`, `removes`, `unless`, `onlyIf`, `always`, `okStatus` (`[0]`), `failIfOutputHas`; action `run` | POSIX shell |
 | `download` | path | `url`, `sha256` (both required), `owner`, `group`, `mode` | `curl` or `wget` |
@@ -1613,6 +1614,51 @@ on the control machine, and the step writes only while the file's `cksum` is the
 The settings and replacements of a path apply in the order declared, each planned on the text the
 ones before it leave, after its `lineInFile`s and `blockInFile`s (`E0331`). A setting never
 creates its file: a `file` with only a `mode` before it makes an empty one for it to fill.
+
+### groupMember
+
+A `groupMember` puts one user in one group, as `usermod -aG docker deploy` does and Ansible's
+`user` with `groups` and `append: true`. The group's other members and the user's other groups
+are left as they are, so it suits an account the program does not declare whole: a deploy user
+that needs the `docker` group, `www-data` in a group of shared files, a cloud image's `ubuntu`.
+
+```fettle
+package "docker-ce"
+
+groupMember "docker"
+  user = "deploy"
+
+groupMember "adm"
+  user = "ubuntu"
+  present = false
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `user` | (required) | The account to put in the group |
+| `present` | `true` | `false` takes the user out of the group |
+
+The title is the group. A membership is its group and its user, so one group has several
+`groupMember`s and one user is in several groups. The plan names it `groupMember docker deploy`
+and marks it `+` when the user is added and `-` when it is taken out. A user already counts as a
+member when the group is its primary group. A `groupMember` never changes a primary group: that
+is the `group` field of `user`, and `present = false` for a user's primary group cannot be
+planned.
+
+A user is added with `usermod -a -G` and taken out with `gpasswd -d`, or with busybox's
+`addgroup <user> <group>` and `delgroup <user> <group>` on Alpine. Removing a membership leaves
+the user and the group. A membership is in sync when the user or the group is not on the host.
+
+A membership comes after the `group` of its title and the `user` it names. When the host lacks
+the user or the group, the plan waits for a resource before it that may make it: a `user` or
+`group` of that name, a `package` (installing Docker makes the `docker` group) or a `command`.
+The plan then says `no group docker yet`, and the apply checks again when it reaches the
+membership. With nothing to make it, the membership cannot be planned, and the plan names what to
+declare.
+
+A `user` with `groups` owns all of its groups and sets them to its list on every run, so a
+`groupMember` of the same user is an error (`E0465`): list the group in `groups`, or drop
+`groups` and declare each membership.
 
 ### authorizedKey
 
