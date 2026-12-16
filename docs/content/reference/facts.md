@@ -29,6 +29,7 @@ role postgres()
 | `host.vars` | the group's type | Its variables, the group's defaults under its own |
 | `host.os` | `Os` | `Linux`, `Darwin` or `FreeBsd` |
 | `host.distro` | `Distro` | `Debian(12)`, `Ubuntu("24.04")`, `Fedora(42)`, `Rhel(9)` (Rocky Linux, AlmaLinux and CentOS too), `Alpine("3.20")`, `Arch`, `Macos("15.6")` or `Other("<id>")` |
+| `host.codename` | `string?` | The release's codename: `bookworm` on Debian 12, `noble` on Ubuntu 24.04; `none` on Fedora, RHEL, Alpine, Arch and macOS, which have none |
 | `host.kernel` | `string` | The kernel's release, as `uname -r` prints it |
 | `host.arch` | `Cpu` | `Amd64` or `Arm64` |
 | `host.init` | `Init` | `Systemd`, `OpenRc`, `Launchd` or `NoInit` |
@@ -45,6 +46,20 @@ role postgres()
 `systemd-nspawn`, `wsl`. A container on a virtual machine has both. Where that program is not
 installed, as on Alpine, fettle reads the firmware's vendor and product and the files container
 managers leave, and a guest it cannot name is `vm-other`.
+
+Debian's and Ubuntu's repositories, and those of vendors such as Docker, are laid out by
+codename. `codename` is `VERSION_CODENAME` from `/etc/os-release`, so a role that adds such a
+repository reads it there rather than mapping versions to names itself:
+
+```fettle
+role docker(keySha256: string)
+  aptRepository "docker"
+    uris = ["https://download.docker.com/linux/debian"]
+    suites = [host.codename.orElse("bookworm")]
+    components = ["stable"]
+    key = "https://download.docker.com/linux/debian/gpg"
+    keySha256 = keySha256
+```
 
 ## The network
 

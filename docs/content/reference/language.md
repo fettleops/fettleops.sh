@@ -148,6 +148,21 @@ run = match site.email
 
 `Some(x)` on a value that is never `none` is E0290, and no variant may be named `Some` (E0291).
 
+The branches of an `if` and the arms of a `match` give one type, in whatever order they come. An
+empty list or map takes the type of a list or map beside it; `none` beside a `string` makes a
+`string?`; and an arm that is a `fail(…)` gives no value, so the others give the type. Two types
+neither of which stands for the other are E0203:
+
+```fettle
+role app(envFile: string?)
+  val extra = match envFile
+    none -> []
+    f -> ["--env-file", f]
+  val label = if envFile is none then none else "custom"
+```
+
+`extra` is a `[string]` and `label` a `string?`.
+
 ## Modules and private
 
 The `.fettle` files of a directory are one module, which a `module` line at the top of a file names
