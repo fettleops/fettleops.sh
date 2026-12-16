@@ -254,7 +254,10 @@ Every resource is applied in order: probed again, changed, and probed once more 
   action a failed run left behind runs on the next one; an action whose source failed is skipped
   and stays pending. Programs applied to one host share its record: an action whose resource this
   program does not declare stays there for the program that does. A restart asked for in the same
-  run as a reload or a start does both, after the sources of all of them.
+  run as a reload or a start does both, after the sources of all of them. An action is not run
+  when its own resource changes after every source that changed and that change does its work: a
+  service the run starts already reads the new configuration, and a declared kind whose `apply` is
+  the action's own command (a container recreated for new settings) is remade once.
 
 ### Triggers and order
 
