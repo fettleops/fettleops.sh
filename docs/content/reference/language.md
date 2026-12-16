@@ -1,6 +1,6 @@
 ---
 title: The language
-summary: Strings and interpolation, paths and strings, comments, lists and maps, values over lines, optional values, modules and private, patterns and assert.
+summary: Strings and interpolation, paths and strings, comments, lists and maps, JSON values, values over lines, optional values, modules and private, patterns and assert.
 weight: 55
 ---
 
@@ -107,6 +107,42 @@ val rules = ["OpenSSH"] + allowed
 
 The other functions of lists and maps are listed with the
 [built-in functions](/reference/functions/#strings-lists-maps-and-paths).
+
+## JSON values
+
+A `json` holds any JSON value: a string, an int, a bool, `none` (JSON's `null`), or a list or map
+of them, nested to any depth. It is for configuration whose values mix types, as Docker's
+`daemon.json` and Caddy's config do, which a map cannot hold, since a map's values are one type:
+
+```fettle
+dockerDaemon(settings: {string: json} = {}) -> string = settings.toPrettyJson()
+
+role docker()
+  file "/etc/docker/daemon.json"
+    content = dockerDaemon({
+      "storage-driver": "overlay2",
+      "live-restore": true,
+      "log-opts": { "max-size": "10m", "max-file": 3 },
+    })
+```
+
+A literal is a `json` where one is expected — a `json` or `{string: json}` parameter, a record's
+field, a function's result — and there each item of a list literal and each value of a map literal
+may be of its own type, as may the branches of an `if` and the arms of a `match`. Elsewhere a
+literal is typed as it always is, so `{ "a": "x", "b": true }` given to no `json` is E0203.
+
+A value converts to a `json` where one is wanted when it is a `string`, `int`, `bool`, `path` (its
+text) or `none`, an optional one (`none` is `null`), or a list of them or a map of them by `string`
+keys. Anything else is E0203: a `mode`, `duration`, `size` or `version` (write it as a string,
+`"30s"`), a record, a set, a tuple, a map by `int` keys, a `Command`. A `secret` is E0210 at any
+depth, as a `json` is written as plain text: give it to a field that takes a secret.
+
+A `json` is passed on, compared with `==` and `!=` (to another `json` or to any value that
+converts), and written by `toJson`, `toPrettyJson` and `toYaml`; `toToml` and `toIni` write one that
+is a table, and stop the plan (E0272) on one that is not. It is not interpolated (E0203; write
+`${x.toJson()}`), not ordered, and not read into: it has no `get`. A map is written in its own
+order, the order its literal is written in, so the same program writes the same text and a replan
+shows no change.
 
 ## Values over lines
 
