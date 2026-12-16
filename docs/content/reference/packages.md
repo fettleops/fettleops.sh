@@ -18,13 +18,72 @@ dependencies {
 }
 ```
 
-A package is a top-level module named by its URL's last segment, or its `name`, and its directories
-are modules under it:
+A package is a top-level module, and its directories are modules under it:
 
 ```fettle
 import ufw.{allow, firewall}
 import postgresql.kinds.{pgRole}
 ```
+
+Its name is the first of these that is given:
+
+1. the `name` of its entry in `dependencies`;
+2. the `name` the package gives itself, in the [`package` block](#the-package-block) of its own
+   `fettle.hocon`;
+3. the last segment of its URL.
+
+`fettle get` prints the name each package is imported by, before its URL and version. A name is
+letters, digits and `_`, does not start with a digit, and is not a reserved word. A package has one
+name in a project, and no two packages share one.
+
+## The package block
+
+A `package` block says what a project or a package is, and which fettle it needs. The block and each
+of its fields are optional:
+
+```hocon
+package {
+  name = "postgresql"
+  description = "PostgreSQL server, roles and databases"
+  license = "ISC"
+  fettle = "0.0.7"
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `name` | The module name the package is imported by, when a dependency gives none |
+| `description` | One line on what it is, for a package index |
+| `license` | The license, such as an [SPDX identifier](https://spdx.org/licenses/) |
+| `fettle` | The oldest fettle that can load it |
+
+There is no `version` field: a package's version is its git tag. Any other field is an error.
+
+### The oldest fettle
+
+`fettle` is a minimum: that version and every later one will do, and there are no ranges or upper
+limits. Set it when you use something a release added, so that an older fettle says to upgrade
+instead of reporting the new syntax as a mistake:
+
+```text
+fettle: fettle.hocon:5: this project needs fettle 0.0.7 or later, and this is fe
+ttle 0.0.6; upgrade fettle (`brew upgrade fettle`)
+```
+
+The project and every package it uses are checked, before any `.fettle` file is read. For a package
+the message names it and what asked for it:
+
+```text
+fettle: the package `github.com/fettleops/postgresql` v2.0.1, needed by the proj
+ect, needs fettle 0.0.7 or later, and this is fettle 0.0.6; upgrade fettle (`bre
+w upgrade fettle`)
+```
+
+To stay on the older fettle, ask for an earlier version of the package with
+`fettle get <url>@<version>`.
+
+A fettle built from source between two releases counts as the last release. fettle 0.0.6 and earlier
+do not know the `package` block and refuse a `fettle.hocon` that has one.
 
 ## Commands
 
@@ -36,10 +95,10 @@ fettle vendor [--dir d]
 
 - `fettle get <url>[@<version>]` adds a dependency, or sets its version (the newest tag when none is
   given), then records the chosen packages in `fettle.sum`. `fettle get` alone records what
-  `fettle.hocon` names.
+  `fettle.hocon` names. The rest of `fettle.hocon`, comments included, stays as you wrote it.
 - `fettle update [<package>]` moves the dependencies, or the one named (by its name or URL), to
   their newest tags.
-- `fettle vendor` copies the recorded packages into `vendor/`.
+- `fettle vendor` copies the recorded packages into `vendor/`, each in a directory of its name.
 
 Each works on the project in `--dir`, the current directory by default.
 
