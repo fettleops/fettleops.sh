@@ -508,8 +508,10 @@ says why. A user's service needs systemd's PAM module, `libpam-systemd` on Debia
 ### aptRepository and rpmRepository
 
 A vendor's repository is an `aptRepository` on Debian and Ubuntu and an `rpmRepository` on the
-RHEL family and Fedora. Each names its signing key by URL and pins it by SHA-256; the host
-fetches the key and refuses it unless it matches, before anything is written. A repository of
+RHEL family and Fedora. Each names its signing key by URL and pins it by SHA-256. fettle
+fetches an `https://` or `http://` key itself, on the machine it runs on, refuses it unless it
+matches the pin, and sends it to the host, so the host needs neither `curl` nor `wget`; nothing
+is written when the key does not match. A repository of
 the other family cannot be planned, and the error names the host's manager, so a program for
 both declares each under a test of `host.distro`:
 
@@ -566,10 +568,21 @@ help: dnf's variable is written `$$releasever`, leaving `$releasever` to dnf
 **The key.** It is kept as `/etc/pki/rpm-gpg/RPM-GPG-KEY-<id>` and imported with `rpm --import`
 whenever the repository is written, so dnf trusts it before it first reads the repository, and
 the plan says when it changes, with the first 12 digits of each hash (`key <old> -> <new>`). It
-must be ASCII-armored (`-----BEGIN PGP PUBLIC KEY BLOCK-----`), as rpm imports no other kind. A
-`file:///` URL serves a host that cannot reach the vendor: put the key there with a `file`
-first. A repository that checks no signatures (`gpgcheck = false`, `repoGpgcheck` off) needs no
-key; one that checks either needs one.
+must be ASCII-armored (`-----BEGIN PGP PUBLIC KEY BLOCK-----`), as rpm imports no other kind.
+
+**Where the key comes from.** For both kinds, a key at an `https://` or `http://` URL is
+fetched by fettle, following redirects, within 30 seconds to connect and 60 in all; the host is
+never told the URL. A failed fetch, a key that is not the pin, and (for rpm) a key that is not
+armored each fail the repository before anything is written. Each message names the URL: `the
+key at <url> cannot be fetched:` and why (the server's status, a timeout, a refused
+connection), or `the key at <url> has SHA-256 <actual>, not the pinned <expected>`.
+
+A `file:///` URL names a file on the host, as a `file:///` repository does to apt and dnf; the
+host copies it and checks the pin itself. That serves a host that reaches no vendor: put the key
+there with a `file` first.
+
+A repository that checks no signatures (`gpgcheck = false`, `repoGpgcheck` off) needs no key;
+one that checks either needs one.
 
 **No refresh.** dnf reads a new repository's metadata, and a changed one's, the next time it
 runs, so nothing is refreshed: a package only the repository holds plans as `install (not in the
