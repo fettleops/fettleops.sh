@@ -68,7 +68,8 @@ version. A usage error is two lines, the mistake and where the command's help is
 `check` parses and checks every `.fettle` file and `.tmpl` template of the project, and renders each
 diagnostic with its source excerpt. A name stands for one thing: a module's types, functions, roles,
 values, groups and hosts and the names a file imports share one namespace, and no binding shadows
-another. A name is letters, digits and `_`; it holds no `-`. A clean check ends with one line on
+another; a binding may share only a resource kind's name, which never stands as a value. A name is
+letters, digits and `_`; it holds no `-`. A clean check ends with one line on
 standard output naming the directory as given and saying what was checked, and exits 0; with an
 error it exits 1. `fettle check site` prints:
 

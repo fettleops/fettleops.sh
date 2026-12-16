@@ -1,6 +1,6 @@
 ---
 title: The language
-summary: Strings and interpolation, paths and strings, comments, lists and maps, values over lines, optional values, modules and private, patterns and assert.
+summary: Strings and interpolation, paths and strings, comments, lists and maps, JSON values, values over lines, optional values, modules and private, patterns and assert.
 weight: 55
 ---
 
@@ -74,6 +74,20 @@ run = cmd"""
   """
 ```
 
+In both, a backslash ending a line is the shell's line continuation, so a command copied from a
+shell script reads the same. `sh"""…"""` passes it to the shell as written; `cmd"""…"""`, which
+runs no shell, does what the shell would, taking out the backslash and the line end so the line
+meets the next. A backslash ending the last line, before the closing quotes, has no line to
+continue onto and is E0112, as is one ending a line of any other text.
+
+```fettle
+run = sh"""
+  docker run -d --name $name \
+    --restart unless-stopped \
+    $args nginx
+  """
+```
+
 The ways of writing a command are listed with the
 [built-in functions](/reference/functions/#strings-lists-maps-and-paths).
 
@@ -107,6 +121,42 @@ val rules = ["OpenSSH"] + allowed
 
 The other functions of lists and maps are listed with the
 [built-in functions](/reference/functions/#strings-lists-maps-and-paths).
+
+## JSON values
+
+A `json` holds any JSON value: a string, an int, a bool, `none` (JSON's `null`), or a list or map
+of them, nested to any depth. It is for configuration whose values mix types, as Docker's
+`daemon.json` and Caddy's config do, which a map cannot hold, since a map's values are one type:
+
+```fettle
+dockerDaemon(settings: {string: json} = {}) -> string = settings.toPrettyJson()
+
+role docker()
+  file "/etc/docker/daemon.json"
+    content = dockerDaemon({
+      "storage-driver": "overlay2",
+      "live-restore": true,
+      "log-opts": { "max-size": "10m", "max-file": 3 },
+    })
+```
+
+A literal is a `json` where one is expected — a `json` or `{string: json}` parameter, a record's
+field, a function's result — and there each item of a list literal and each value of a map literal
+may be of its own type, as may the branches of an `if` and the arms of a `match`. Elsewhere a
+literal is typed as it always is, so `{ "a": "x", "b": true }` given to no `json` is E0203.
+
+A value converts to a `json` where one is wanted when it is a `string`, `int`, `bool`, `path` (its
+text) or `none`, an optional one (`none` is `null`), or a list of them or a map of them by `string`
+keys. Anything else is E0203: a `mode`, `duration`, `size` or `version` (write it as a string,
+`"30s"`), a record, a set, a tuple, a map by `int` keys, a `Command`. A `secret` is E0210 at any
+depth, as a `json` is written as plain text: give it to a field that takes a secret.
+
+A `json` is passed on, compared with `==` and `!=` (to another `json` or to any value that
+converts), and written by `toJson`, `toPrettyJson` and `toYaml`; `toToml` and `toIni` write one that
+is a table, and stop the plan (E0272) on one that is not. It is not interpolated (E0203; write
+`${x.toJson()}`), not ordered, and not read into: it has no `get`. A map is written in its own
+order, the order its literal is written in, so the same program writes the same text and a replan
+shows no change.
 
 ## Values over lines
 
@@ -189,9 +239,10 @@ role app(envFile: string?)
 
 The `.fettle` files of a directory are one module, which a `module` line at the top of a file names
 (`module firewall`), and another module's declarations are imported by name:
-`import postgres.{Config, server}`. `private` before a role, a kind, a function or a top-level `val`
-keeps it inside its module: every file of the module uses it, and an import of it from anywhere
-else is E0232. A package's helpers are written so, and are not part of what it offers:
+`import postgres.{Config, server}`. `private` before a role, a kind, a function, a type or a
+top-level `val` keeps it inside its module: every file of the module uses it, and an import of it
+from anywhere else is E0232. A package's helpers are written so, and are not part of what it
+offers:
 
 ```fettle
 module firewall
@@ -206,7 +257,32 @@ role appProfile(name: string, port: int)
     content = profileOf(name, port)
 ```
 
-`private` before anything else, `data` or a `val` inside a block among them, is an error.
+`private` before `data` keeps a type inside its module the same way: its own files build it and
+match its variants, an import of it is E0232, and its variants are not found by name elsewhere. A
+declaration that is not private may not show a private type, since its users could not name it: a
+function's parameter or result, a role's or a kind's parameter, a public type's field or a public
+`val` whose type holds one, `[Mode]` and `Mode?` too, is E0334, whose help says to make the
+declaration private as well or the type public:
+
+```fettle
+module proxy
+
+private data Engine
+  Nginx
+  Caddy
+
+private engineOf(name: string) -> Engine =
+  if name == "caddy" then Caddy else Nginx
+
+role proxy(name: string)
+  match engineOf(name)
+    Nginx ->
+      package "nginx"
+    Caddy ->
+      package "caddy"
+```
+
+`private` before anything else, a group, an `apply` or a `val` inside a block, is an error.
 
 ## Testing a pattern: is
 
@@ -231,8 +307,9 @@ the host is planned and its condition is false, that host's plan stops with the 
 Without `else` the message is `assertion failed: ` followed by the condition as `fettle fmt` writes
 it.
 
-An arm of a `match` among a role's lines may be `fail` and its message, on the arm's own line,
-in any place among the arms; where the host takes that arm its plan stops in the same way:
+An arm of a `match` among a role's lines may be `fail` and its message, on the arm's own line or
+alone on the line under its `->`, in any place among the arms; where the host takes that arm its
+plan stops in the same way. `fettle fmt` puts it on the arm's line where it fits there:
 
 ```fettle
 role proxy(engine: string)
