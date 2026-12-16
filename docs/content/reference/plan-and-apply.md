@@ -37,6 +37,7 @@ Plan: 2 hosts; 4 to create, 1 to change, 0 to remove, 2 actions.
 | `>` | runs an action a trigger asked for, or a command its guards say will run |
 | `!` | a command that runs every time |
 | `x` | a resource that cannot be planned |
+| `*` | may change, or an action that may run, by what is applied before it ([what a change brings along](#what-a-change-brings-along)) |
 | `?` | something a run of [part of the program](/reference/command-line/#part-of-a-program) leaves undone that bears on it |
 
 A secret is shown as `(secret)`, never its content. Every script, the facts' among them, runs as
@@ -142,6 +143,67 @@ above a path that is kept, or a directory that is a file on the host or is decla
 refused the same way. A resource being removed, or already there, needs nothing of its directory.
 The directories are probed in the plan's one round trip.
 
+### What a change brings along
+
+The plan probes the host before anything is applied. A resource that reads a path an earlier
+resource changes can be as declared now and still change once that resource has run: a `venv`
+whose requirements file is in a checkout that moves to a new commit, or a `nodeModules` whose lock
+file a `file` rewrites. The plan shows each such resource, why, and the actions it would start, so
+what you approve is what the apply may do. After a push that changed both `requirements.txt` and
+`package-lock.json`:
+
+```
+web1 (debian 12, amd64)
+  ~ gitCheckout /srv/app                            revision 008863cd21f5 -> 740
+efe34ee5a (branch main)
+  * venv /opt/app                                   may change: it reads /srv/ap
+p/requirements.txt, in `gitCheckout /srv/app`, which changes first
+  * nodeModules /srv/app                            may change: it reads /srv/ap
+p/package-lock.json, in `gitCheckout /srv/app`, which changes first
+  * service app                                     restart if venv /opt/app or 
+nodeModules /srv/app changes
+
+Plan: 1 host; 0 to create, 1 to change, 0 to remove, 0 actions. 2 resources may 
+change, 1 action may run.
+```
+
+A `*` line is a "may": the apply probes the resource again at its turn and changes it only if it
+needs it, and runs the action only if one of its sources changed. fettle does not fetch the new
+commit to compare the files, as a plan never writes to the host. Where the plan can tell for
+certain, the line is an ordinary change: a `file` or an edit that rewrites the very requirements
+file or lock file whose hash the `venv` or `nodeModules` records, or that removes a command's
+`creates` (or makes its `removes`) when that is the command's only guard:
+
+```
+  ~ file /srv/app/requirements.txt
+      @@ -3 +3 @@
+      -flask==3.0.3
+      +flask==3.1.0
+  ~ venv /opt/app                                   it reads /srv/app/requiremen
+ts.txt, which `file /srv/app/requirements.txt` changes first
+  > service app                                     restart (venv /opt/app)
+```
+
+| Resource | Reads |
+|---|---|
+| `venv` | its `requirements` file and every file it includes (`-r`, `-c`) |
+| `nodeModules` | its lock file, `package.json`, and an `npm-shrinkwrap.json` that would take over |
+| `command` | its `creates` and `removes` |
+| `archive` | its `creates` |
+| `lineInFile`, `blockInFile`, `replaceInFile`, `iniSetting` | the file it edits |
+| `directory` with `recurse` | its tree, where an `archive` unpacks into it |
+
+What changes a path is a `file`, `symlink`, `download`, `directory`, `gitCheckout`, `archive` (its
+path and `into`), `venv`, `nodeModules` (its `node_modules`) or edit, and a resource that may
+change itself. Only a change that can matter counts: one of only `owner`, `group` or mode changes
+no content, a `creates` rewritten cannot make its command run, and a `command` or `package` is not
+counted, as fettle cannot see what they write. A `file` does not follow a checkout it lies in: it
+declares its whole content, and git leaves a file it does not track alone. A program with no such
+link shows no `*` line, and finding the links costs nothing: they come from the plan's one probe.
+
+`*` lines are counted apart in the summary. They never stand alone, since something changes before
+them, so they leave `plan`'s exit status as it is: 2 when something changes.
+
 ## apply
 
 `fettle apply <targets>` (or `fettle apply --local`) prints the plan of every host, asks once for the
@@ -155,6 +217,11 @@ web1  [3/3]  changed 3
 db1   unreachable
 web1, db1: done in 4 s. 3 changed, 0 failed, 1 unreachable.
 ```
+
+The count is what the host's apply got to of the whole: every line of its plan, `*` lines included,
+and anything that did work the plan did not show, such as a resource a `command` before it changed.
+A resource or action skipped because of a failure was not got to; a `*` action that was not wanted
+was. The count never shows more done than the whole.
 
 `apply` exits 0 when everything applied, and 1 when anything failed or a host was not reached, not
 applied, timed out or not run.
@@ -692,6 +759,9 @@ it on every apply, or a trigger (`on conf -> run`), and `fettle check` refuses o
 (E0222). A triggered command still checks its guards first. A guard whose program is not on the
 host yet, while a `package`, `command` or `archive` before it is still to apply, plans as
 `> command name (pg_isready is not installed yet)` and is run again at apply, once that has run.
+A `creates` that a resource before the command removes, or a `removes` that one makes, shows the
+command as one that will run, or `*` may run when it has other guards
+([what a change brings along](#what-a-change-brings-along)).
 
 A command succeeds when it exits with a status `okStatus` lists, `[0]` when not given; 0 is not
 implied, so list it. With `failIfOutputHas`, it also fails when that text, matched exactly, is in
@@ -1092,7 +1162,9 @@ names at most five packages and counts the rest.
 it includes with `-r` and `-c`, in `.fettle`. Another hash installs again, and so does a listed
 package that someone removed by hand. Lines that name a URL, a path or a git repository are
 followed by that hash alone. A package no longer listed stays installed, as with
-`pip install -r`; to start clean, remove the environment and apply again.
+`pip install -r`; to start clean, remove the environment and apply again. When a checkout or a
+file before the environment changes one of those files in the same run, the plan says the
+environment changes, or `*` may change ([what a change brings along](#what-a-change-brings-along)).
 
 **Who runs pip.** Packages run code when they are installed, so pip runs as `owner`, to whom the
 environment belongs. Without `owner` it is the account the environment belongs to already, or for
@@ -1198,6 +1270,10 @@ version than the lock file's. The plan needs no network:
 ```text
  ~ nodeModules /srv/app express 4.21.2 -> 5.1.0, package-lock.json changed
 ```
+
+A lock file or `package.json` that a checkout or a file before it changes in the same run shows the
+install as a change, or `*` one that may happen
+([what a change brings along](#what-a-change-brings-along)).
 
 `npm ci` empties `node_modules` first and installs everything again, so an application that is
 running may miss files meanwhile. What it installed is recorded in `node_modules/.fettle`. The
