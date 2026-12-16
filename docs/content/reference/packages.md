@@ -119,6 +119,57 @@ Packages are fetched with the system's `git` into `~/Library/Caches/fettle/pkg` 
 packages from there and fetch nothing, for offline machines and CI; each is still checked against
 `fettle.sum`.
 
+## A package on this disk: `path`
+
+A dependency can name a package by its directory instead of its repository:
+
+```hocon
+dependencies {
+  ufw { path = "../.." }
+  tools { path = "/srv/fettle/tools", name = "kit" }
+}
+```
+
+The path is relative to the directory of the `fettle.hocon` that names it, or absolute, and the
+directory is the package's root, holding its own `fettle.hocon`. A path dependency takes an optional
+`name` and nothing else: no `git`, and no `version`, as it is the directory as it stands.
+
+- It is read where it is, on every load, so an edit to it shows at once. It is not in
+  `fettle.sum`, and diagnostics name its files `ufw@path/…`.
+- The packages its own `fettle.hocon` names by `git` are chosen with the project's and recorded in
+  the project's `fettle.sum`; run `fettle get` after changing them.
+- `fettle get` lists it as `ufw /home/me/ufw (path)`. `fettle update` passes it by, and naming it
+  is an error, as it has no version. `fettle vendor` does not copy it.
+- The dependency's label is the package's own name: its `package.name`, or else its directory's
+  name. A path that leads to another package is an error saying which package it found. Give a
+  `name` to import it by another name.
+- A package that others fetch by `git` cannot name anything by `path`, as the directory is on its
+  author's disk and not on theirs. A project that reaches such a package is told which one.
+
+A path that does not exist, a directory without a `fettle.hocon`, a path back to the project
+itself, and packages that name each other by path in a circle are errors naming the line.
+
+## A package's example
+
+A directory below a project's root that holds a `fettle.hocon` is a project of its own, and the
+project around it does not read it, as it does not read its `vendor/`. So a package can carry a
+working example of itself, hosts and all:
+
+```
+ufw/
+  fettle.hocon          package { name = "ufw" }
+  main.fettle
+  kinds/
+  examples/web/
+    fettle.hocon        dependencies { ufw { path = "../.." } }
+    inventory.fettle    group web, apply web -> …
+```
+
+`fettle check` in `ufw/` checks the package; `fettle check` in `examples/web/` checks the example
+against the package as it stands. A project that fetches `ufw` by `git` reads the package's files
+and not the example. `fettle fmt` on a directory formats the projects below it too, but no
+project's `vendor/`.
+
 ## What a package may do
 
 A package's templates, `local(…)` files and `source` paths (relative to the package) are read inside
