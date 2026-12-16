@@ -26,6 +26,43 @@ required unless they have a default. Every resource of the kind also takes `time
 and may be the source of another resource's `on … -> action`. A reference to one
 (`val g = gitConfig "…"`) reads its parameters as fields (`g.value`).
 
+### Parameters that identify a resource
+
+A resource of a kind is identified by its title, so declaring one title twice on a host is one
+resource, and an error where the two declarations differ. Where one title stands for several
+things, write `key` before the parameters that tell them apart:
+
+```fettle
+kind pgExtension(name: string, key database: string)
+  val query = "SELECT 1 FROM pg_extension WHERE extname = '$name'"
+  probe = cmd("psql", "-d", database, "-tAc", query)
+  ok = probe.stdout.trim() == "1"
+  apply = cmd("psql", "-d", database, "-c", "CREATE EXTENSION \"$name\"")
+  show = "create the extension"
+
+role db()
+  pgExtension "pgcrypto"
+    database = "app"
+  pgExtension "pgcrypto"
+    database = "reports"
+```
+
+These are two resources, each named by its title and its `key` parameters:
+
+```text
+  ~ pgExtension pgcrypto database=app               create the extension
+  ~ pgExtension pgcrypto database=reports           create the extension
+```
+
+Two declarations are one resource only when the title and every `key` parameter match. A `key`
+parameter is a `string`, a `path` or an `int`, and may have a default, which a resource that leaves
+it unset is identified by. The value is quoted in the name where it is empty or holds a space or a
+quote (`database="my db"`). `on … -> action` and `after …` name such a resource by the `val` bound
+to it (`val app = pgExtension "pgcrypto"`), which is that resource and no other of its title;
+`--only "pgExtension pgcrypto"` selects every database's, and
+`--only "pgExtension pgcrypto database=app"` one. A parameter may still be called `key`:
+`key` marks a parameter only where its name follows.
+
 ## The parts
 
 The block sets four parts, each once:
@@ -69,10 +106,25 @@ one. A `command`'s `unless` and `onlyIf` wait the same way.
 `as "user"` runs `probe` and `apply` as that user through `su`, as it does a `command`'s, which needs
 a root login.
 
-A parameter may be a `secret`. It reaches `apply` only on its standard input (`.stdin(…)`), never
-`show` (a string) or the plan, and an `apply` handling one keeps its error output out of reports.
-`probe` takes a string on standard input but never a secret, as its text becomes part of the host's
-probe script.
+A parameter may be a `secret`. It reaches `probe` and `apply` only on their standard input
+(`.stdin(…)`), never an argument, `show` (a string) or the plan, and an `apply` handling one keeps
+its error output out of reports. A probe given a secret can check it, so a kind need not run its
+`apply` on every change of the vault:
+
+```fettle
+kind pgRole(name: string, password: secret)
+  probe = cmd("pgcheck", name).stdin(password)
+  ok = probe.exit == 0
+  apply = cmd("pgsetpw", name).stdin(password)
+  show = "set the password of $name"
+```
+
+Here `pgcheck` is a script on the host that logs in as `name` with the password it reads; the
+resource is in sync when it can, and a replan after applying shows no change. The host's probe
+script never holds the secret: it reads it from its own standard input, after the script, and
+pipes it to the probe with the shell's built-in `printf`, so no process's arguments or environment
+show it. Whatever the probe prints of it is written `(secret)` in the plan and in reports, and the
+error output of a probe given a secret that cannot run is not shown.
 
 ## Declaring and importing
 
@@ -89,7 +141,8 @@ module's, and plans and `--only` name them with the module (`a.mark x`, `b.mark 
 | E0278 | no such part |
 | E0279 | no title, or one that is not a `string` or a `path` |
 | E0280 | a parameter named `probe` or `timeout` |
-| E0281 | a secret on `probe`'s standard input |
+| E0332 | a `key` parameter that is not a `string`, a `path` or an `int` |
+| E0333 | `key` on the title, which identifies a resource already |
 
 ## Actions
 
