@@ -80,6 +80,8 @@ and the directory is `/srv/billing`.
 | `xs.groupBy(x -> key)` | A map from each key to its elements, keys in first-seen order |
 | `xs.unique()`, `xs.flatten()`, `xs.mkString(sep)` | First occurrences; one level of nesting removed; Jinja's `join` |
 | `xs.map(f)`, `xs.filter(f)`, `xs.contains(x)`, `xs.length()` | As in Jinja and Python |
+| `xs.get(i)` | The element at index `i` from 0, a negative `i` from the end: Jinja's `first` is `get(0)` and `last` is `get(-1)`; `none` past either end ([lists and maps](/reference/language/#lists-and-maps)) |
+| `xs + ys` | The two lists joined, `xs`'s elements first |
 | `pathJoin(a, b, …)` | A path joined and normalised, as Go's `path.Join` does: `pathJoin("/srv", "/etc")` is `/srv/etc` |
 | `version(s)` | A Debian package version, ordered as dpkg orders versions; see below |
 | `p.basename()`, `p.dirname()` | As the shell's `basename` and `dirname`: `/etc/nginx/` is `nginx` in `/etc` |

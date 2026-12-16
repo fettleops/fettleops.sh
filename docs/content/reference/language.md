@@ -1,6 +1,6 @@
 ---
 title: The language
-summary: Strings and interpolation, comments, list and map types, values over lines, optional values, patterns and assert.
+summary: Strings and interpolation, comments, lists and maps, values over lines, optional values, modules and private, patterns and assert.
 weight: 55
 ---
 
@@ -71,6 +71,21 @@ A list type is written `[T]` and a map type `{K: V}`, as their literals are (`["
 are not types: each is E0159, whose help writes the type in the form it takes. Sets and hosts keep
 their brackets (`Set[string]`, `Host[WebVars]`), and messages write types the same way.
 
+A list's element is read as a map's value is, with `get`, which gives an
+[optional value](#optional-values): `xs.get(0)` is the first, `xs.get(-1)` the last, and either is
+`none` on an empty list, as `xs.get(i)` is wherever `i` is past either end. So reading an element
+can never stop a plan, and `orElse` or `match` says what an empty list means. There is no `xs[0]`,
+which is E0600 with help writing it as `get`, and no `first` or `last`. `+` joins two lists, the
+left one's elements first:
+
+```fettle
+val first = hosts.get(0).orElse("localhost")
+val rules = ["OpenSSH"] + allowed
+```
+
+The other functions of lists and maps are listed with the
+[built-in functions](/reference/functions/#strings-lists-maps-and-paths).
+
 ## Values over lines
 
 Any value after `=` may start on the line under it, alone in the block indented below: a resource's
@@ -99,11 +114,24 @@ state(report: string) -> string = report.split("\n")
   .replace("Status: ", "")
 ```
 
-A line ending at `=` with nothing indented under it is E0150. `fettle fmt` puts a value back after
-its `=` where it fits, and lays out in these forms an `if` that does not fit (a branch goes in a
-block where it does not fit on its line or holds `"""…"""` text over lines), a call chain that does
-not, one call a line, and a function's body that does not fit after its header but does on the line
-under it.
+A `match` arm's value may start under its `->` in the same way, alone in the block indented below
+the arm:
+
+```fettle
+role backup(name: string, init: string)
+  val unit = match init
+    "systemd" ->
+      "/etc/systemd/system/$name-backup-and-rotate-nightly-archive.service"
+    _ -> "/etc/init.d/$name-backup"
+  file unit
+    content = name
+```
+
+A line ending at `=` or at an arm's `->` with nothing indented under it is E0150. `fettle fmt` puts
+a value back after its `=` or `->` where it fits, and lays out in these forms an `if` that does not
+fit (a branch goes in a block where it does not fit on its line or holds `"""…"""` text over lines),
+a call chain that does not, one call a line, and a function's body or an arm's value that does not
+fit after its header or its `->` but does on the line under it.
 
 ## Optional values
 
@@ -119,6 +147,29 @@ run = match site.email
 ```
 
 `Some(x)` on a value that is never `none` is E0290, and no variant may be named `Some` (E0291).
+
+## Modules and private
+
+The `.fettle` files of a directory are one module, which a `module` line at the top of a file names
+(`module firewall`), and another module's declarations are imported by name:
+`import postgres.{Config, server}`. `private` before a role, a kind, a function or a top-level `val`
+keeps it inside its module: every file of the module uses it, and an import of it from anywhere
+else is E0232. A package's helpers are written so, and are not part of what it offers:
+
+```fettle
+module firewall
+
+private val profiles = "/etc/ufw/applications.d"
+
+private profileOf(name: string, port: int) -> string =
+  "[$name]\ntitle=$name\ndescription=$name\nports=$port/tcp\n"
+
+role appProfile(name: string, port: int)
+  file "$profiles/$name"
+    content = profileOf(name, port)
+```
+
+`private` before anything else, `data` or a `val` inside a block among them, is an error.
 
 ## Testing a pattern: is
 
