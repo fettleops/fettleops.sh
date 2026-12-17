@@ -38,7 +38,9 @@ group legacy
 ```
 
 The connection settings are `user`, `port`, `key`, `password`, `hostKey`, `become` and `rollout`
-([rollouts](/reference/plan-and-apply/#rollouts-failure-limits-and-timeouts)).
+([rollouts](/reference/plan-and-apply/#rollouts-failure-limits-and-timeouts)). A `key` that is a
+relative path is read relative to the project, wherever fettle is run from; an absolute path and a
+path starting with `~/` are used as they are.
 
 A group may also declare the type of its hosts' variables. The group gives defaults and each host
 the rest; a host missing a field is an error of `fettle check` at the host's line:
