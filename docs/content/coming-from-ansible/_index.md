@@ -145,6 +145,7 @@ caught before any host is reached ([templates](/reference/command-line/#template
 | `{% macro row(n) %}` … `{{ row(1) }}` | a fragment `row.tmpl` with `@params(n: int)`, called as `${render("row.tmpl", n = 1)}` |
 | `{% extends 'base.j2' %}`, `{% block %}` | not provided: the skeleton renders the fragments that differ, or each page renders the shared head and foot |
 | `{{ part \| indent(4) }}` | `${part}` alone on its line indents itself to the line's blanks; `part.indent(4)` elsewhere ([indentation](/reference/command-line/#indentation)) |
+| `{{ ansible_managed \| comment }}` | `${managed.comment()}`; `comment("//")`, `comment("/*", "*/")` for other syntaxes, with no empty comment lines around the text ([the managed-file header](/reference/command-line/#the-managed-file-header)) |
 | `default('x')` | `orElse("x")`, on an optional value (`T?`) |
 | `lower`, `upper`, `trim`, `length`, `count` | `toLower()`, `toUpper()`, `trim()`, `length()` |
 | `replace('a', 'b')`, `split(',')`, `splitlines` | `replace("a", "b")`, `split(",")`, `splitLines()` |
