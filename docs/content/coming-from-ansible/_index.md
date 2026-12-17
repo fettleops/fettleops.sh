@@ -127,6 +127,47 @@ server {
 - **`--check --diff` is the normal first step.** `fettle plan web` shows what would change on each
   host and exits 2 when anything would; `fettle apply web` shows the same plan and asks once.
 
+## Templates
+
+A `.tmpl` file is fettle's Jinja template: `$name` and `${expr}` for `{{ … }}`, directive lines
+for `{% … %}`, and methods of the value for filters. Every expression is checked against the
+template's `@params` by `fettle check`, so a misspelt variable or a filter on the wrong type is
+caught before any host is reached ([templates](/reference/command-line/#templates)).
+
+| Jinja | fettle |
+|---|---|
+| `{{ name }}`, `{{ site.port + 1 }}` | `$name`, `${site.port + 1}`; `$$` writes a `$` |
+| `{% for x in xs %}` … `{% endfor %}` | `@for x in xs` … `@end`, a directive line that writes nothing |
+| `{% for k, v in m.items() %}` | `@for (k, v) in m` |
+| `{% if a %}` … `{% elif b %}` … `{% else %}` … `{% endif %}` | `@if a`, `@else if b`, `@else`, `@end` |
+| `{# comment #}` | `@/* comment */` |
+| `{% include 'part.j2' %}` | `${render("part.tmpl", x = …)}`, the fragment's arguments checked against its `@params` ([fragments](/reference/command-line/#fragments)) |
+| `{% macro row(n) %}` … `{{ row(1) }}` | a fragment `row.tmpl` with `@params(n: int)`, called as `${render("row.tmpl", n = 1)}` |
+| `{% extends 'base.j2' %}`, `{% block %}` | not provided: the skeleton renders the fragments that differ, or each page renders the shared head and foot |
+| `{{ part \| indent(4) }}` | `${part}` alone on its line indents itself to the line's blanks; `part.indent(4)` elsewhere ([indentation](/reference/command-line/#indentation)) |
+| `default('x')` | `orElse("x")`, on an optional value (`T?`) |
+| `lower`, `upper`, `trim`, `length`, `count` | `toLower()`, `toUpper()`, `trim()`, `length()` |
+| `replace('a', 'b')`, `split(',')`, `splitlines` | `replace("a", "b")`, `split(",")`, `splitLines()` |
+| `join(',')`, `first`, `last` | `mkString(",")`, `get(0)`, `get(-1)` (each a `T?`) |
+| `unique`, `sort`, `sort(attribute='port')`, `flatten` | `unique()`, `sort()`, `sortBy(x -> x.port)`, `flatten()` |
+| `min`, `max`, `sum`, `zip(ys)` | `min()`, `max()` (each a `T?`), `sum()`, `zip(ys)` |
+| `selectattr('admin')`, `rejectattr('admin')` | `filter(u -> u.admin)`, `filter(u -> !u.admin)` |
+| `map(attribute='name')` | `map(u -> u.name)` |
+| `combine(b)`, `combine(b, recursive=true)` | `merge(b)`, `mergeDeep(b)` |
+| `dict2items`, `items2dict` | `entries()`, a list of `(key, value)`; `toMap()` of such a list |
+| `int`, `bool`, `string` | `toInt()`, `toBool()`, `toString()` |
+| `b64encode`, `b64decode` | `toBase64()`, `fromBase64()` |
+| `hash('sha256')`, `hash('sha1')`, `hash('md5')`, `checksum` | `sha256()`, `sha1()`, `md5()`, `sha1()`; also `sha512()` |
+| `password_hash('sha512', 'salt')` | `passwordHash("salt")`, on a string or a vault secret ([password hashes](/reference/functions/#password-hashes)) |
+| `basename`, `dirname` | `basename()`, `dirname()` |
+| `quote` | `shellQuote()`; `sh"…"` quotes its interpolations itself |
+| `urlencode` | `urlEncode()`, of a string or a map |
+| `to_json`, `to_nice_json`, `to_yaml`, `to_nice_yaml` | `toJson()`, `toPrettyJson()`, `toYaml()` |
+| `from_json` | `fromJson()`, a `json` the encoders write out again |
+| `regex_search`, `regex_findall`, `regex_replace` | `find(re"…")`, `findAll(re"…")`, `replaceAll(re"…", …)` |
+| `ipv4`, `ipv6`, `ipaddr('network/prefix')`, `network_in_network` | `isIpv4()`, `isIpv6()`, `network()`, `inNetwork(cidr)` ([network addresses](/reference/functions/#network-addresses)) |
+| `random`, `shuffle`, `float`, `from_yaml` | not provided: a plan says the same thing on every run, numbers are ints, and YAML is written, not read ([not provided](/reference/functions/#not-provided)) |
+
 ## Terms
 
 | Ansible | fettle |
