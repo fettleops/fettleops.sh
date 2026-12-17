@@ -412,6 +412,10 @@ refuses them (exit status 2).
 | `timezone` | the zone (`UTC`, `Europe/Paris`) | none | `timedatectl` (systemd), else the link `/etc/localtime`; zone data from `tzdata` |
 | `mount` | the mount point | `src`, `fstype` (both needed unless `present = false`), `options` (`defaults`), `dump` (`0`), `passno` (`0`), `mounted` (`true`), `present` | `/etc/fstab`, `mount`, `umount` |
 | `locale` | the locale (`en_CA.UTF-8`) | `default` (`false`; `true` makes it `LANG`), `present` | `/etc/locale.gen` and `locale-gen` (Debian, Ubuntu), a langpack (RHEL family), nothing (Alpine) |
+| `kernelModule` | the module's name (`br_netfilter`) | `params` (a map of its options), `persistent` (`true`; loaded at every boot), `present` | `modprobe`; `/etc/modules-load.d` and `/etc/modprobe.d` |
+| `selinux` | the mode: `enforcing`, `permissive` or `disabled` | `policy` (`SELINUXTYPE`, left as it is unless given) | `/etc/selinux/config` and `setenforce` (RHEL family, Fedora) |
+| `seboolean` | the boolean (`httpd_can_network_connect`) | `value` (`true`), `persistent` (`true`; kept for every boot) | `getsebool` and `setsebool` |
+| `sefcontext` | the expression of the paths (`/srv/web(/.*)?`) | `type` (needed unless `present = false`), `restore` (the path labelled again; the expression's root unless given), `present` | `semanage fcontext` and `restorecon` |
 
 Every kind also takes `timeout` (`10m`), `retries` (`0`) and `delay` (`5s`); see
 [waitFor, retries and delay](#waitfor-retries-and-delay).
@@ -1889,8 +1893,8 @@ kernel separates them with tabs.
 
 `10 at boot` says the running value is right and only the drop-in differs. `present = false`
 removes the drop-in; the running value stays until the next boot. A key the running kernel does
-not have cannot be planned, unless a `package`, `command` or `archive` before it may still load
-what makes it (a `command` running `modprobe br_netfilter`): it then plans `(not in the running
+not have cannot be planned, unless a `kernelModule`, `package`, `command` or `archive` before it may
+still load what makes it (`kernelModule "br_netfilter"`): it then plans `(not in the running
 kernel yet)` and is judged again at apply. A key or a `value` the checker can see is wrong is
 `E0299`.
 
@@ -2007,6 +2011,115 @@ Alpine there is nothing to remove.
 A name that is not a locale's is `E0350`; `default = true` with `present = false` is `E0351`; and
 `present = false` on `C`, `POSIX` or `C.UTF-8` is `E0352`.
 
-For `sysctl`, `hostname`, `timezone`, `mount` and `locale` alike, a value the program computes,
-rather than writes out, is checked when the host is planned, in the same words as `fettle check`
-uses.
+### kernelModule
+
+A `kernelModule` is a kernel module loaded now and at every boot, as Ansible's
+`community.general.modprobe` with `persistent: present` loads it:
+
+```fettle
+kernelModule "br_netfilter"
+
+kernelModule "loop"
+  params = {"max_loop": "64"}
+
+sysctl "net.bridge.bridge-nf-call-iptables"
+  value = "1"
+```
+
+The module is loaded with `modprobe` and its `params`, then kept for the next boot by
+`/etc/modules-load.d/<name>.conf`, which systemd-modules-load and OpenRC's `modules` service read.
+Where `params` are given, `/etc/modprobe.d/<name>.conf` holds them as `options <name> key=value`,
+so they hold whoever loads the module; with none, that file is left as it is. Both files start with
+fettle's comment. The module is loaded first, so one that does not load fails the resource and is
+never kept for the next boot. `persistent = false` loads it now only, and leaves the boot files as
+they are.
+
+```
+  + kernelModule br_netfilter                       load
+  + kernelModule loop                               load max_loop=64
+  ~ kernelModule overlay                            at boot
+```
+
+`at boot` says the module is loaded and only its files differ. The probe reads `/proc/modules`
+and the running kernel's `modules.builtin`, so it needs no program. A module built into the kernel
+counts as loaded; it takes no `params` (its options go on the kernel's command line, as
+`ext4.x=1`), and cannot be unloaded. A module already loaded is not loaded again for new
+`params`, since unloading a module in use breaks what uses it: the apply's report notes
+`` `loop` is loaded with max_loop=8; max_loop=64 takes effect when it is loaded again ``.
+
+`present = false` unloads the module with `modprobe -r` and removes both files; one in use fails
+with `modprobe`'s own words.
+
+A host that cannot load the module cannot plan it, and says why. A container shares its host's
+kernel and has no `/lib/modules` of its own: `` `br_netfilter` is not loaded, and this host has no
+modules for its running kernel 6.8.0-117-generic (no /lib/modules/6.8.0-117-generic): a container
+shares its host's kernel, so load the module on the host ``. A module the host's kernel has
+already loaded needs neither, so a container's boot files are still written. A kernel with
+`kernel.modules_disabled` set loads nothing until it restarts. A host with no `modprobe` waits for
+a `package` before it (`(modprobe is not installed yet)`); with none, the plan says to declare
+`package "kmod"`.
+
+A `sysctl` of the module's, such as `br_netfilter`'s `net.bridge.*`, after the `kernelModule`
+plans `(not in the running kernel yet)` and is set once the module is loaded. A name that is not a
+module's, or an option's name or value `modprobe` would not take, is `E0411`.
+
+### SELinux: selinux, seboolean and sefcontext
+
+On the RHEL family and Fedora, SELinux's mode, the booleans of its policy and its file context
+rules are three kinds, Ansible's `selinux`, `seboolean` and `sefcontext`:
+
+```fettle
+package "policycoreutils-python-utils"
+
+selinux "enforcing"
+
+seboolean "httpd_can_network_connect"
+
+sefcontext "/srv/web(/.*)?"
+  type = "httpd_sys_content_t"
+```
+
+**`selinux`** writes the mode to `/etc/selinux/config`, keeping its comments, and sets the running
+mode with `setenforce`; `policy = "targeted"` sets `SELINUXTYPE` as well. A change to or from
+`disabled` takes effect at the next boot, which the plan says (`enforcing -> disabled (from the
+next boot; permissive until then)`); a host being disabled runs permissive until then.
+
+```
+  ~ selinux enforcing                               permissive -> enforcing
+```
+
+Until the host restarts, every apply's report notes `a reboot is required (SELinux is disabled
+from the next boot, and permissive until then)`, and a [`reboot "if needed"`](#reboot) after it
+restarts the host for it.
+
+**`seboolean`** sets a boolean with `setsebool`: on unless `value = false`, and kept for every
+boot (`setsebool -P`) unless `persistent = false`. A boolean the policy does not have cannot be
+planned. With SELinux disabled, a boolean waits for a `selinux` that enables it and a
+`reboot "if needed"` before it.
+
+**`sefcontext`** adds the rule with `semanage fcontext`, or changes or deletes it, then labels the
+files it covers again with `restorecon -R`. The path labelled is `restore` where given, else the
+root of the paths the expression covers: what it spells before its first part that matches more
+than itself, so `/srv/web(/.*)?` and `/srv/web/.*` label `/srv/web`, and `/srv/a.*` labels `/srv`.
+An expression covering paths from `/` needs `restore`, as fettle never relabels the whole file
+system unasked. A path not there yet is labelled by the rule when it is made.
+
+```
+  + sefcontext /srv/web(/.*)?                        httpd_sys_content_t
+```
+
+A host without SELinux (Debian, Ubuntu, Alpine, or a container whose image has no
+`/etc/selinux/config`) cannot plan any of them: `this host has no SELinux (no /etc/selinux/config):
+SELinux is the RHEL family's and Fedora's, and Debian, Ubuntu and Alpine have AppArmor or nothing
+in its place`. Their programs come from `libselinux-utils` (`getenforce`, `getsebool`) and, for
+`semanage`, `policycoreutils-python-utils`, which minimal images lack: declared before them, the
+resources plan `(semanage is not installed yet)` and apply in the same run; with no such package,
+the plan says which to declare.
+
+A mode or a policy's name that is wrong is `E0412`, a boolean's name `E0413`, and a file context's
+expression, its type, or an expression covering `/` without `restore` `E0414`; a `sefcontext`
+without `type` is `E0245`.
+
+For `sysctl`, `hostname`, `timezone`, `mount`, `locale`, `kernelModule` and SELinux's kinds alike,
+a value the program computes, rather than writes out, is checked when the host is planned, in the
+same words as `fettle check` uses.
