@@ -69,6 +69,66 @@ to it (`val app = pgExtension "pgcrypto"`), which is that resource and no other 
 `--only "pgExtension pgcrypto database=app"` one. A parameter may still be called `key`:
 `key` marks a parameter only where its name follows.
 
+### Parameters that name another resource
+
+A parameter whose type is `ref` and a kind names a resource of that kind by its title. fettle
+then orders the two resources as it orders a file and its directory:
+
+```fettle
+kind network(name: string, present: bool = true)
+  val verb = if present then "create" else "rm"
+  probe = cmd"docker network inspect $name"
+  ok = (probe.exit == 0) == present
+  apply = cmd"docker network $verb $name"
+  show = "docker network $verb"
+
+kind container(
+  name: string,
+  image: string,
+  networks: [ref network] = [],
+  present: bool = true,
+)
+  val run = sh"""
+    docker create --name $name $image &&
+    for n in $networks; do docker network connect "$$n" $name; done &&
+    docker start $name
+    """
+  probe = cmd"docker container inspect $name"
+  ok = (probe.exit == 0) == present
+  apply = if present then run else cmd"docker rm -f $name"
+  show = if present then "run $image" else "remove"
+
+role apps()
+  container "c2"
+    image = "nginx:1.27-alpine"
+    networks = ["n2"]
+  network "n2"
+```
+
+The value is the named resource's title, `networks = ["n2"]`, and inside the kind the parameter
+is that title, a `string`, or a `[string]` for a list, so `sh"…"`, `cmd"…"` and `$name` use it
+as any other string. The type may be `ref network`, a list `[ref network]` or optional
+`ref network?`; the kind may be a built-in one (`ref user`, `ref directory`) or one the module
+declares or imports.
+
+The resource comes after every resource of the named kind and title on the host, whichever is
+declared first: above, `network n2` is created before `container c2`. When both are declared
+`present = false`, the order turns round as every removal's does: the container is removed
+first, then the network it was on, so one `fettle apply` removes both. `fettle graph` shows the
+edge:
+
+```text
+edges:
+  network n2 -> container c2: its `networks` names it
+```
+
+A title the host does not declare is no error: the resource may exist outside the program, as
+Docker's own `bridge` network does, and nothing is ordered. Where the named kind has `key`
+parameters and several of its resources share the title, the resource comes after each of them.
+
+`ref` is a type only in a kind's parameter (E0336; elsewhere write `string`), and must name a
+resource kind (E0335). A parameter may still be called `ref`.
+
 ## The parts
 
 The block sets four parts, each once:
