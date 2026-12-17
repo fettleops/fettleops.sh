@@ -361,7 +361,7 @@ refuses them (exit status 2).
 
 | Kind | Title | Fields | Providers |
 |---|---|---|---|
-| `file` | path | `content` (string or secret) or `source`, `owner`, `group`, `mode`, `validate`, `present` | POSIX shell |
+| `file` | path | `content` (string or secret) or `source` (neither: [made empty, content never changed](#a-file-with-no-content)), `owner`, `group`, `mode`, `validate`, `present` | POSIX shell |
 | `directory` | path | `owner`, `group`, `mode`, `present`, `source` (a local tree to copy) with `fileMode`, `purge` (`false`), `recurse` (`false`: `owner`, `group`, `mode` and `fileMode` for [all it holds](#directory-with-recurse)) | POSIX shell |
 | `symlink` | path | `target`, `present` | POSIX shell |
 | `lineInFile` | path and line | `line` (required), `replaces`, one of `insertAfter`, `insertBefore` and `atStart`, `validate`, `present` | POSIX shell and `awk` |
@@ -372,6 +372,7 @@ refuses them (exit status 2).
 | `group` | name | `present`, `gid`, `system` | shadow utilities or busybox |
 | `groupMember` | group and user | `user` (required), `present` | shadow utilities or busybox |
 | `authorizedKey` | user and key | `key` (required), `options`, `path`, `present` | POSIX shell and `cksum` |
+| [`knownHost`](#knownhost) | host (and `user`, `port`) | `key` (one key, a list, or `ssh-keyscan`'s lines; needed unless `present = false`), `port` (`22`), `user` (none: `/etc/ssh/ssh_known_hosts`), `present` | POSIX shell and `cksum` |
 | `command` | name | `run` (required), `creates`, `removes`, `unless`, `onlyIf`, `always`, `okStatus` (`[0]`), `failIfOutputHas`; action `run` | POSIX shell |
 | `download` | path | `url`, `sha256` (both required), `owner`, `group`, `mode` | `curl` or `wget` |
 | `archive` | path (the kept archive) | `url` or `source`, `sha256`, `into` (both required), `creates`, `owner`, `group`, `stripComponents` (`0`) | `tar` with `gzip`, `xzcat` or `bzip2`, or `unzip`; `curl` or `wget` for a `url` |
@@ -386,7 +387,7 @@ refuses them (exit status 2).
 | `venv` | path | `packages` (names for pip), `requirements` (a file on the host), `python` (`python3`), `owner`, `group`, `present` | Python 3.8 or later with `venv`, and `pip` |
 | `nodeModules` | the project's directory | `dev` (`true`), `owner`, `present` | `npm ci` |
 | `npmPackage` | name | `version` (exact or `latest`), `present` | `npm install --global` |
-| `waitFor` | `port <n>`, an `http://` or `https://` URL, or an absolute path | `address` (a port's host, `127.0.0.1`), `status` (a URL's, any 2xx), `contains`; `timeout` is `5m`, `delay` `1s` | `bash`, `/proc/net/tcp` or `nc` for a port; `curl` or `wget` for a URL |
+| `waitFor` | `port <n>`, an `http://` or `https://` URL, or an absolute path | `address` (a port's host, `127.0.0.1`), `status` (a URL's, one or a list; any 2xx), `contains`, `insecure` (`false`; an `https://` URL's certificate unverified); `timeout` is `5m`, `delay` `1s` | `bash`, `/proc/net/tcp` or `nc` for a port; `curl` or `wget` for a URL |
 | `sysctl` | key (`net.ipv4.ip_forward`) | `value` (needed unless `present = false`), `present` | `/proc/sys` and a drop-in in `/etc/sysctl.d` |
 | `hostname` | the host name | none | `hostnamectl` (systemd), else `/etc/hostname` and `hostname` |
 | `timezone` | the zone (`UTC`, `Europe/Paris`) | none | `timedatectl` (systemd), else the link `/etc/localtime`; zone data from `tzdata` |
@@ -850,10 +851,21 @@ waitFor "/run/app/app.sock"
 | Title | Holds when | Fields |
 |---|---|---|
 | `port 5432` | the port takes a TCP connection | `address` (`127.0.0.1`) |
-| `http://…` or `https://…` | the URL answers with a 2xx status | `status` (one exact status), `contains` |
+| `http://…` or `https://…` | the URL answers with a 2xx status | `status` (a status, or a list of them), `contains`, `insecure` |
 | `/path` | the path exists | `contains` (the file holds the text) |
 
-`contains` is one line of text, matched as written. A condition that already holds is in sync. One
+`contains` is one line of text, matched as written. The URL is fetched on the host, so `127.0.0.1`
+is the application running there. `status` takes one status or a list, any of which will do.
+`insecure = true` accepts an `https://` URL's certificate without verifying it, for a service with a
+self-signed certificate:
+
+```fettle
+waitFor "https://127.0.0.1:8443/health"
+  status = [200, 204]
+  insecure = true
+```
+
+A condition that already holds is in sync. One
 that does not plans a wait, which the summary counts apart from changes:
 
 ```
@@ -879,13 +891,21 @@ hing took a connection on 127.0.0.1 port 5432
 A port is tested by connecting with `bash`'s `/dev/tcp`. On a host without `bash` (BusyBox), a
 loopback port is found listening in `/proc/net/tcp` and `/proc/net/tcp6`; elsewhere `nc -z` is
 used. `timeout 5` bounds the connection where the host has `timeout`. A URL is fetched with `curl`,
-else `wget`, following redirects, for at most ten seconds. A host with none of these tools cannot
-be planned, unless a `package`, `command` or `archive` before the wait is still to apply. The wait
-then plans as `(curl or wget is not installed yet; wait up to 5m)`.
+else `wget`, following redirects, for at most ten seconds; `insecure` passes `curl -k` or
+`wget --no-check-certificate`. A host with none of these tools cannot be planned, unless a
+`package`, `command` or `archive` before the wait is still to apply. The wait then plans as
+`(curl or wget is not installed yet; wait up to 5m)`, and if that resource fails, the wait fails
+too, naming both tools and the resource:
+
+```
+failed: web1 waitFor http://127.0.0.1:3000/health (site.fettle:9:1): the host ha
+s neither `curl` nor `wget` to fetch a URL with, and `package curl` failed
+```
 
 `fettle check` refuses a title that is none of the three forms (E0296), a field its form does not
-take, such as `status` on a port or `retries` on any `waitFor` (E0297), and a `status` outside 100
-to 599, an empty or multi-line `contains` or an `address` holding a space (E0298).
+take, such as `status` on a port, `insecure` on an `http://` URL or `retries` on any `waitFor`
+(E0297), a `status` outside 100 to 599, an empty or multi-line `contains` or an `address` holding a
+space (E0298), and an empty `status` list (E0366).
 
 Any resource can be tried again when its change fails, with `retries` and `delay`:
 
@@ -1736,6 +1756,91 @@ authorizedKey ci SHA256:Cb8JLjGLBnK0fP0Xkpke2tZbgLMEMTvNSnO6b9PKhuA (ci@build)
 ```
 
 The plan says `key added`, `key changed`, `key removed` or `ownership and modes`.
+
+### knownHost
+
+A `knownHost` pins the keys of an SSH server in a `known_hosts` file, Ansible's `known_hosts`, so
+`ssh` and `git` reach it without asking whether to trust it, and refuse a server whose key is not
+the pinned one. fettle never scans for the key: the program says what it is. Paste what
+`ssh-keyscan` prints, checked against the fingerprint the service publishes:
+
+```fettle
+knownHost "github.com"
+  key = "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6U…"
+
+knownHost "git.example.com"
+  port = 2222
+  user = "deploy"
+  key = [
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHkI9H4YZ532bKfBtYKLIuSI6o+dnY…",
+    "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyN…"
+  ]
+
+knownHost "old.example.com"
+  present = false
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `key` | (needed unless `present = false`) | The server's public keys: one, a list, or lines as `ssh-keyscan` prints them |
+| `port` | `22` | The server's SSH port; another names it `[host]:port`, as `ssh` does |
+| `user` | none | Edit this user's `~/.ssh/known_hosts`; with none, the host's `/etc/ssh/ssh_known_hosts`, which every account reads |
+| `present` | `true` | `false` removes every line of the server |
+
+The title is the host as `ssh` is given it, in lower case. A key is written alone
+(`ssh-ed25519 AAAA…`) or after its host names, as `ssh-keyscan` prints it; the names must then
+include the server. A `"""…"""` string may hold several such lines, and `#` comment lines and blank
+lines in it are skipped, so the whole of `ssh-keyscan`'s output can be pasted.
+
+The declared keys are the server's whole. A line for the server whose key is declared is kept as
+it is, whether its host name is written out or hashed (`|1|…`, as `HashKnownHosts` writes it). A
+line for the server with any other key is removed, since a stale key is what pinning protects
+against; when that line names other hosts too, only the server's name is taken out of it. A
+declared key no line holds is added at the end of the file, unhashed. Other servers' lines,
+patterns such as `*.example.com`, `@cert-authority` and `@revoked` lines, comments and blank lines
+are never touched. The plan shows the lines as hunks and says `1 key added`, `1 key removed`, or
+`ownership and modes`:
+
+```
+  ~ knownHost github.com user=deploy                1 key added, 1 key removed
+  @@ -1 +0,0 @@
+  -github.com ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCj7ndNxQowgcQnjshcLrqPEi…
+  @@ -2,0 +2 @@
+  +github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH…
+```
+
+A resource is its host, its user and its port, and is named that way:
+`knownHost github.com user=deploy port=2222`. A user's `~/.ssh` and file are made as an
+[`authorizedKey`](#authorizedkey)'s are, owned by the user, modes 0700 and 0600, and put back when
+they differ. The host's file is made 0644 owned by root, with `/etc/ssh` when it is missing; an
+existing one keeps its owner and mode. A user the host does not have, or whose home does not
+exist, cannot be planned unless a `user` (or a `directory` for the home) before it makes it.
+
+A `knownHost` comes after the `user` it names and after a `directory` holding the file. A
+`gitCheckout` whose `repo` is on that server (`git@github.com:acme/app.git`,
+`ssh://git@git.example.com:2222/app.git`) comes after it, so the first checkout finds the key in
+place. A `file` of the same path that declares only attributes is applied first; one declaring the
+file's content owns every line of it, so a `knownHost` beside it is an error (`E0364`).
+
+`fettle check` refuses a title that is not a lower-case host name or address, or holds a port
+(`E0360`), a `port` outside 1 to 65535 (`E0361`), a `key` that is not a public host key or names
+another host (`E0362`), a private key (`E0363`), a missing `key` (`E0245`), and `key` with
+`present = false` (`E0365`).
+
+### A file with no content
+
+A `file` with neither `content` nor `source` manages only its `owner`, `group` and `mode`: a
+missing file is made empty, and an existing one keeps its content. This is Ansible's
+`state: touch`, except that the file's times are left alone, so a second run changes nothing:
+
+```fettle
+file "/var/log/app.log"
+  owner = "app"
+  mode = 0o640
+```
+
+`content = ""` is a different declaration: the file is empty, and content already in it is
+removed.
 
 ### sysctl
 
