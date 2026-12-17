@@ -198,6 +198,8 @@ caught before any host is reached ([templates](/reference/command-line/#template
 | `ansible_kernel`, `ansible_architecture` | `host.kernel`; `host.arch`, `Amd64` or `Arm64` |
 | `ansible_devices` | nothing: name the disk in the host's variables, by its `/dev/disk/by-id` path |
 | `command`/`shell` with `creates:`, `removes:` | `command "name"` with `run = cmd(…)` or `sh"…"`, and `creates`, `removes`, `unless` or `onlyIf` ([command](/reference/plan-and-apply/#command)) |
+| `stat: path=/etc/app.conf` with `register: st`, then `when: st.stat.exists` | `host.file("/etc/app.conf")`, with `exists`, `isFile`, `isDir`, `isLink`, `linkTarget`, `mode`, `owner`, `group`, `size` and `sha256`, used in an `if` around the resources: `if host.file("/etc/app.conf").exists` ([files](/reference/facts/#files)) |
+| `command: …` with `register: r` and `changed_when: false`, then `when: r.rc != 0` on a later task | `unless = cmd(…)` or `onlyIf = cmd(…)` on that later resource, of any kind; a guard's command runs at plan time and only skips the resource ([guards](/reference/plan-and-apply/#guards-on-every-resource)) |
 | `failed_when: result.rc not in [0, 1]` | `okStatus = [0, 1]` on the `command` |
 | `failed_when: "'ERROR' in result.stdout"` | `failIfOutputHas = "ERROR"` on the `command` (standard output or standard error) |
 | `retries: 5`, `delay: 10`, `until: result is succeeded` | `retries = 5` and `delay = 10s` on any resource, its own success the test ([retries](/reference/plan-and-apply/#waitfor-retries-and-delay)) |

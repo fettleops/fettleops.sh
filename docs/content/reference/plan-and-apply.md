@@ -419,7 +419,46 @@ refuses them (exit status 2).
 | `sefcontext` | the expression of the paths (`/srv/web(/.*)?`) | `type` (needed unless `present = false`), `restore` (the path labelled again; the expression's root unless given), `present` | `semanage fcontext` and `restorecon` |
 
 Every kind also takes `timeout` (`10m`), `retries` (`0`) and `delay` (`5s`); see
-[waitFor, retries and delay](#waitfor-retries-and-delay).
+[waitFor, retries and delay](#waitfor-retries-and-delay); and `unless` and `onlyIf`; see
+[guards on every resource](#guards-on-every-resource).
+
+### Guards on every resource
+
+Every resource, of a built-in kind or [one you declare](/reference/custom-kinds/), takes the
+`command` kind's two guards:
+
+| Guard | The resource is left alone when |
+|---|---|
+| `unless = cmd(…)` | that command succeeds |
+| `onlyIf = cmd(…)` | that command fails |
+
+```fettle
+role app()
+  file "/etc/app/local.conf"
+    content = "workers = 4\n"
+    unless = cmd("test", "-e", "/etc/app/managed-by-hand")
+
+  service "app-worker"
+    running = true
+    onlyIf = cmd("systemctl", "cat", "app-worker.service")
+```
+
+The guards run in the host's plan probe, after the resource's own probe, so they cost no round
+trip. They see the host before the apply, as [`host.file`](/reference/facts/#files) does. A
+resource they leave alone is as declared: the plan does not show it, nothing changes it, no
+trigger's action runs on it, and it stays so for the whole apply, even once a resource before it
+has changed the host.
+
+A guard whose program is not on the host yet (status 126 or 127), while a `package`, `command` or
+`archive` before it is still to apply, plans the resource as a change with `(ufw is not installed
+yet)`. At its turn in the apply its guards run again first: left alone, it is skipped with its
+actions; let be, it is probed and applied as any other; still unable to run, it fails with the
+guard's error. With nothing before it that may install the program, the resource cannot be planned
+(`x`), naming the guard. Any other status is the guard's answer.
+
+Use a guard to skip a resource by a command's result. To compute a value from the host, such as
+what to write or whether to declare a resource at all, read it with
+[`host.file`](/reference/facts/#files) instead.
 
 A host's packages are probed in one command, and those next to each other install in one
 transaction; the package index is refreshed at most once a run. Packages come after every
