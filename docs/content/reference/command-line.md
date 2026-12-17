@@ -167,8 +167,9 @@ shared head and foot.
 An interpolation alone on its line (blanks before it, nothing after it) puts the line's blanks
 before every line of its text after the first, so a fragment lines up with the nesting it is
 dropped into. An empty line of the text stays empty, and a line end ending the text is left out,
-as the template's line has its own. Anywhere else the text goes in as it is. That is what lines up
-`location` above, and a list of YAML entries under its key:
+as the template's line has its own (on a last line with none, the text's is kept). Anywhere else
+the text goes in as it is. That is what lines up `location` above, and a list of YAML entries
+under its key:
 
 ```fettle-template
 @params(env: {string: string})
