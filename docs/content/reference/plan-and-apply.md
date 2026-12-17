@@ -393,7 +393,7 @@ refuses them (exit status 2).
 | `authorizedKey` | user and key | `key` (required), `options`, `path`, `present` | POSIX shell and `cksum` |
 | [`knownHost`](#knownhost) | host (and `user`, `port`) | `key` (one key, a list, or `ssh-keyscan`'s lines; needed unless `present = false`), `port` (`22`), `user` (none: `/etc/ssh/ssh_known_hosts`), `present` | POSIX shell and `cksum` |
 | `command` | name | `run` (required), `creates`, `removes`, `unless`, `onlyIf`, `always`, `okStatus` (`[0]`), `failIfOutputHas`; action `run` | POSIX shell |
-| `download` | path | `url`, `sha256` (both required), `owner`, `group`, `mode` | `curl` or `wget` |
+| [`download`](#download) | path | `url` (required), `sha256` or `sha256From` (one of them), `owner`, `group`, `mode` | `curl` or `wget` |
 | `archive` | path (the kept archive) | `url` or `source`, `sha256`, `into` (both required), `creates`, `owner`, `group`, `stripComponents` (`0`) | `tar` with `gzip`, `xzcat` or `bzip2`, or `unzip`; `curl` or `wget` for a `url` |
 | `package` | name | `present`, `version` (exact or `latest`), `refresh` (index age, `1h`), [`hold`](#a-held-package) | apt (Debian, Ubuntu), dnf (RHEL family, Fedora), apk (Alpine) |
 | [`debconf`](#debconf) | the question (`tzdata/Areas`) | `type`, `value` (string or secret; both required), `package` (the question's part before `/`) | `debconf-set-selections` (Debian, Ubuntu) |
@@ -1183,6 +1183,52 @@ plan lists such files first, with `loses setuid`. Declare the file itself to giv
 fine. If a program keeps writing files there as another user, every plan finds them again; run that
 program as the owner. Hand over a tree only when nobody untrusted is changing it at that moment, as
 with `chown -R`.
+
+### download
+
+A `download` is one file fetched from `url` (`https`, `http`, `ftp` or `file`) to its path, and
+checked against a SHA-256 before it takes the path's place:
+
+```fettle
+download "/usr/local/bin/caddy"
+  url = "https://example.com/caddy-2.8.4-linux-amd64"
+  sha256 = "…"
+  mode = 0o755
+```
+
+The host fetches it with `curl` or `wget` into a temporary file beside its path, hashes it, sets its
+`owner`, `group` and `mode` (0644 when not declared), and only then moves it over the path, so a
+file whose hash does not match leaves the path as it was. A file already there with the declared
+hash is not fetched again. `sha256` is 64 hexadecimal digits in either case; anything else written
+out is `E0275` at `fettle check`.
+
+A release that publishes its checksums can be checked against them instead, with `sha256From`
+naming the checksum file:
+
+```fettle
+role nodejs(version: string)
+  download "/srv/dl/node-v$version-linux-x64.tar.xz"
+    url = "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz"
+    sha256From = "https://nodejs.org/dist/v$version/SHASUMS256.txt"
+```
+
+fettle fetches the checksum file on the machine it runs on and reads the line for the download's
+file name, the last segment of `url`'s path: `<hash>  <name>` or `<hash> *<name>`, as `sha256sum`
+and `shasum` write them, the name matched by its last segment (`./dist/app.tar.gz` lists
+`app.tar.gz`); a file holding only one hash is that hash. The host then checks the download against
+it as against `sha256`, and the plan shows its first twelve digits and where it came from, `+
+download /srv/dl/node-v22.12.0-linux-x64.tar.xz from https://…/node-v22.12.0-linux-x64.tar.xz
+(sha256 9c4a8fd8a5f2 from https://…/SHASUMS256.txt)`.
+
+A checksum file that cannot be fetched, has no line for the name, or lists the name with two
+different hashes (`linux/amd64/app` and `linux/arm64/app`) stops the host's plan, naming the file:
+a download is never fetched unchecked. Each checksum file is fetched once a run, and every host
+reads the same copy. It is fetched at every plan, since a new release changes its line.
+
+`sha256From` is an `https://` URL (`E0443` otherwise): it trusts the checksum site's TLS
+certificate, and whoever can publish there, to say what the file must be. A `sha256` written in the
+program pins the file itself and is the stronger form; `sha256From` suits a version that moves with
+a variable. A download declares one of the two: neither is `E0245`, both `E0442`.
 
 ### archive
 
