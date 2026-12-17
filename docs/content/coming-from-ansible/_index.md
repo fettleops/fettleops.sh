@@ -239,6 +239,8 @@ caught before any host is reached ([templates](/reference/command-line/#template
 | `timezone: name=Europe/Paris` | `timezone "Europe/Paris"` |
 | `yum_repository: name=docker-ce baseurl=… gpgkey=…` | `rpmRepository "docker-ce"` with `baseurl` (or `metalink`, `mirrorlist`), `key` and `keySha256`, the key's SHA-256 pinned; dnf's `$releasever` is written `$$releasever` ([rpmRepository](/reference/plan-and-apply/#aptrepository-and-rpmrepository)) |
 | `rpm_key: key=https://…` | the `key` of the `rpmRepository` it signs: fetched, pinned by `keySha256` and imported with `rpm --import`; `state: absent` is a `command` running `rpm -e gpg-pubkey-<keyid>` |
+| `get_url: url=… dest=… checksum=sha256:…` | `download "<dest>"` with `url` and `sha256`; the host fetches with `curl` or `wget`, and a file whose hash does not match never takes the path's place ([download](/reference/plan-and-apply/#download)) |
+| `get_url: checksum=sha256:https://…/SHA256SUMS` | `sha256From = "https://…/SHA256SUMS"` on the `download`: fettle fetches the checksum file once a run and reads the line for the file's name; it must be `https`, and a missing or ambiguous line stops the plan |
 | `apt_repository`, `apt_key` | `aptRepository` with `uris`, `suites`, `components`, `key` and `keySha256` |
 | `mount: path=/data src=/dev/vdb fstype=ext4 state=mounted` | `mount "/data"` with `src = "/dev/vdb"` and `fstype = "ext4"`; `state=unmounted` is `mounted = false`, `absent` is `present = false` ([mount](/reference/plan-and-apply/#mount)) |
 | `systemd_service: name=cups masked=yes` | `service "cups"` with `masked = true`, which also stops it; `masked = false` unmasks ([service](/reference/plan-and-apply/#service)) |
