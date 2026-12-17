@@ -214,6 +214,9 @@ caught before any host is reached ([templates](/reference/command-line/#template
 | `apt: upgrade=yes` (or `safe`), `dnf: name='*' state=latest` | `upgrade "safe"` ([upgrade](/reference/plan-and-apply/#upgrade)) |
 | `apt: upgrade=dist` (or `full`) | `upgrade "full"` |
 | `apt: update_cache=yes cache_valid_time=3600` | `refresh = 1h` on a `package` or an `upgrade` (the default) |
+| `debconf: name=tzdata question=tzdata/Areas vtype=select value=Etc` | `debconf "tzdata/Areas"` with `type = "select"` and `value = "Etc"`, titled by the question; the package is the question's part before `/` unless `package` says otherwise, and the answer comes before that `package`; a `secret` value or a `password` question is never shown ([debconf](/reference/plan-and-apply/#debconf)) |
+| `dpkg_selections: name=nginx selection=hold`, `community.general.dnf_versionlock`, `apk add nginx=1.26.2-r0` | `hold = true` on the `package`, `hold = false` to release it; apt's hold, dnf's versionlock or apk's pin, which an `upgrade` leaves alone ([a held package](/reference/plan-and-apply/#a-held-package)) |
+| `package_facts:`, then `when: "'nginx' in ansible_facts.packages"` | `if host.hasPackage("nginx")`, gathered with the other facts and true of the host before the apply ([packages](/reference/facts/#packages)) |
 | `reboot:` under `when: reboot_required.stat.exists` | `reboot "if needed"`, which reads `/var/run/reboot-required`, `needs-restarting -r` or Alpine's kernel modules itself ([reboot](/reference/plan-and-apply/#reboot)); without it, a `note:` line at the end of `fettle apply` |
 | a handler `reboot: reboot_timeout=1200` | `reboot "on change"` with `on conf -> restart` and `timeout = 20m` |
 | `reboot: test_command=…` | a `waitFor` after the `reboot` |

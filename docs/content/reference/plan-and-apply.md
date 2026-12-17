@@ -395,7 +395,8 @@ refuses them (exit status 2).
 | `command` | name | `run` (required), `creates`, `removes`, `unless`, `onlyIf`, `always`, `okStatus` (`[0]`), `failIfOutputHas`; action `run` | POSIX shell |
 | `download` | path | `url`, `sha256` (both required), `owner`, `group`, `mode` | `curl` or `wget` |
 | `archive` | path (the kept archive) | `url` or `source`, `sha256`, `into` (both required), `creates`, `owner`, `group`, `stripComponents` (`0`) | `tar` with `gzip`, `xzcat` or `bzip2`, or `unzip`; `curl` or `wget` for a `url` |
-| `package` | name | `present`, `version` (exact or `latest`), `refresh` (index age, `1h`) | apt (Debian, Ubuntu), dnf (RHEL family, Fedora), apk (Alpine) |
+| `package` | name | `present`, `version` (exact or `latest`), `refresh` (index age, `1h`), [`hold`](#a-held-package) | apt (Debian, Ubuntu), dnf (RHEL family, Fedora), apk (Alpine) |
+| [`debconf`](#debconf) | the question (`tzdata/Areas`) | `type`, `value` (string or secret; both required), `package` (the question's part before `/`) | `debconf-set-selections` (Debian, Ubuntu) |
 | `upgrade` | mode: `safe` or `full` | `refresh` (index age, `1h`); `timeout` is `1h` | apt, dnf, apk, as for `package` |
 | `reboot` | `if needed` or `on change` | none of its own; `timeout` is `10m`, `delay` `5s`; action `restart` | `systemctl reboot`, `openrc-shutdown`, else `reboot` |
 | `service` | name (and `user`) | `running`, `enabled`, `masked` (systemd), `user` (the user's own systemd manager); actions `start`, `stop`, `restart`, `reload` | systemd, OpenRC |
@@ -453,6 +454,89 @@ then fails the resource with the manager's own message. apt waits through
 `-o DPkg::Lock::Timeout` (apt 1.9.11 and later: Debian 11, Ubuntu 20.04), apk through `--wait`,
 and dnf waits for its own lock. An `upgrade` waits for half its own `timeout`, 30 minutes by
 default. `--host-timeout` bounds the whole host, the wait included.
+
+### A held package
+
+`hold = true` installs the package as declared and keeps it at that version: an
+[`upgrade`](#upgrade) and the manager's own upgrade leave it alone. `hold = false` releases a
+hold; without `hold`, a hold made by hand is left as it is.
+
+```fettle
+package "postgresql-16"
+  version = "16.6-1.pgdg120+1"
+  hold = true
+```
+
+| Manager | Held with | Released with |
+|---|---|---|
+| apt | `apt-mark hold` | `apt-mark unhold` |
+| dnf | `dnf versionlock add` | `dnf versionlock delete` |
+| apk | the name pinned to its version in `/etc/apk/world` (`nginx=1.26.2-r0`) | `apk add` of the bare name |
+
+The probe reads the hold with the package (dpkg's selection, apk's world, and on dnf `dnf
+versionlock list`, which it runs only when a package of the host sets `hold`), and a hold to make
+or release is a change of its own, or part of the install:
+
+```
+web1 (debian 12, amd64)
+  ~ package nginx                                   hold
+  + package redis-server                            install 5:7.0.15-1, hold
+```
+
+A hold is laid after the transaction that installs the package and released before the one that
+changes it. When the program changes the version of a package held on the host, the change goes
+through: apt with `--allow-change-held-packages`, dnf by lifting the lock for the transaction and
+laying it again after it. An `upgrade` comes after the packages held from it, so the hold is in
+place first.
+
+dnf4 (the RHEL family) has `versionlock` only from the package `python3-dnf-plugin-versionlock`;
+dnf5 (Fedora 41 and later) has it itself. Where the command is missing, a hold cannot be planned,
+and the message names the package to declare. Declared in the program, it installs first:
+
+```fettle
+package "python3-dnf-plugin-versionlock"
+package "nginx"
+  hold = true
+```
+
+`hold = true` beside `present = false` is `E0400` (there is nothing to hold; `hold = false` is
+allowed and releases the hold before the removal), and beside `version = "latest"` `E0406`.
+
+### debconf
+
+`debconf` answers a question a Debian or Ubuntu package asks, as an installer would, so the package
+installs without asking it. Its title is the question:
+
+```fettle
+debconf "tzdata/Areas"
+  type = "select"
+  value = "Etc"
+
+package "tzdata"
+```
+
+The question belongs to the package named by its part before `/`, here `tzdata`; `package` names
+another when it differs (`shared/accepted-oracle-license-v1-1` is asked by `oracle-java8-installer`). An
+answer comes before the `package` it belongs to, wherever it is declared.
+
+`type` is one of `boolean`, `error`, `multiselect`, `note`, `password`, `select`, `string`, `text`
+and `title` (`E0407`); a `boolean` answer is `"true"` or `"false"`, and no answer holds a line end
+(`E0409`). A title that is not `<owner>/<name>` is `E0408`.
+
+The probe reads debconf's database, `/var/cache/debconf/config.dat` (and `passwords.dat` for a
+`password` question), and the apply gives the line `<package> <question> <type> <value>` to
+`debconf-set-selections` on its standard input, so the answer is never on a command line:
+
+```
+web1 (debian 12, amd64)
+  + debconf tzdata/Areas                            set select "Etc"
+  ~ debconf mysql-server/root_password              value: (secret) -> (secret)
+```
+
+A `secret` value, and any answer to a `password` question, is shown as `(secret)` in the plan and
+the report, and the step's output is withheld. On a host other than Debian or Ubuntu a `debconf`
+cannot be planned, the message naming the host's distribution. It has no `present`: debconf drops a
+package's answers when the package is purged.
 
 ### service
 

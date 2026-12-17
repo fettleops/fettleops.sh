@@ -125,6 +125,29 @@ for their containers. A mount the account may not look into is left out too.
 **`free` changes between runs.** Use it in an `assert` or an `if`, as above. Written into a file, it
 changes the file at every run, and the plan never comes out clean. `size` is safe there.
 
+## Packages
+
+| Fact | Type | What it is |
+|---|---|---|
+| `host.hasPackage("nginx")` | `bool` | Whether the package is installed |
+
+The names are gathered by the facts script with the rest, from the first of `dpkg-query`
+(installed packages only), `rpm -qa`, apk's database and `pacman -Qq` the host has, so a call costs
+no round trip. A name matches a package's name whole: no name another package provides, no prefix.
+On a host with none of those managers every call is `false`. `fettle facts` prints how many there
+are (`packages  612 installed`), and `--json` writes them.
+
+**It is the host before the apply.** A program is evaluated once, from the facts, before anything
+changes, so a package the same run installs is still `false`. Use it to adapt to what the host
+already has, not to what the program declares:
+
+```fettle
+role hardening()
+  if host.hasPackage("nginx")
+    file "/etc/nginx/conf.d/tokens.conf"
+      content = "server_tokens off;\n"
+```
+
 ## Facts in a file
 
 `fettle facts <host> --json` writes the facts as `fettle graph --facts` reads them, to evaluate a
