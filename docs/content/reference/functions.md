@@ -71,15 +71,26 @@ and the directory is `/srv/billing`.
 | `s.groups(re)` | The first match's group, or a tuple of its groups; `none` without a match |
 | `s.replaceAll(re, with)` | Jinja's `regex_replace`: every match replaced by a string or a function's answer |
 | `s.trim()`, `s.toLower()`, `s.toUpper()`, `s.length()` | Jinja's `trim`, `lower`, `upper`, `length` |
+| `s.splitLines()` | Python's `splitlines`: the lines between `\n`, `\r\n` or `\r`, a final line end making no empty line |
+| `s.indent(n)` | Jinja's `indent`: `n` spaces before each line after the first, empty lines left empty (see [templates](/reference/command-line/#indentation)) |
+| `s.shellQuote()` | Jinja's `quote`: one word for a POSIX shell, single-quoted unless it holds only safe characters (`sh"…"` quotes its interpolations itself) |
+| `s.urlEncode()`, `m.urlEncode()` | Jinja's `urlencode`: a string percent-encoded with `/` kept; a map of text as `k=v&…`, a space written `+` |
 | `s.toInt()` | Sign and decimal digits in 64 bits; anything else is an error (at `check` for a literal) |
+| `s.toBool()` | Ansible's `bool`: `true`, `yes`, `on`, `1` or `false`, `no`, `off`, `0` in any case; anything else is E0349, never a quiet false |
+| `s.fromJson()` | Ansible's `from_json`: the document as a [`json`](/reference/language/), written out again by the encoders; malformed text or a number with a fraction is E0353 |
 | `x.toString()` | A scalar as `${x}` writes it |
 | `x.orElse(d)` | An optional value's default where it is `none` (Jinja's `default`) |
 | `m.get(k)`, `m.contains(k)`, `m.keys()`, `m.values()` | A map's lookup (`none` when missing), key test, keys and values |
 | `m.merge(other)` | Jinja's `combine`, one level: `other`'s values win |
+| `m.mergeDeep(other)` | `combine(recursive=true)`: maps under one key merged the same way, at any depth |
+| `m.entries()`, `xs.toMap()` | `dict2items` as `(key, value)` pairs, and `items2dict` of pairs, a later key winning; `for (k, v) in m` walks a map directly |
+| `xs.min()`, `xs.max()` | The least and greatest of ordered elements, as `xs.sort()` orders them; `none` for an empty list |
+| `xs.sum()` | The ints added; `0` for an empty list |
+| `xs.zip(ys)` | Pairs of elements in order, as many as the shorter list has |
 | `xs.sort()`, `xs.sortBy(x -> key)` | Stable order of strings, ints, paths, modes, durations, sizes or versions |
 | `xs.groupBy(x -> key)` | A map from each key to its elements, keys in first-seen order |
 | `xs.unique()`, `xs.flatten()`, `xs.mkString(sep)` | First occurrences; one level of nesting removed; Jinja's `join` |
-| `xs.map(f)`, `xs.filter(f)`, `xs.contains(x)`, `xs.length()` | As in Jinja and Python |
+| `xs.map(f)`, `xs.filter(f)`, `xs.contains(x)`, `xs.length()` | As in Jinja and Python; `selectattr`, `rejectattr` and `map(attribute=…)` are `users.filter(u -> u.admin)`, `users.filter(u -> !u.admin)` and `users.map(u -> u.name)` |
 | `xs.get(i)` | The element at index `i` from 0, a negative `i` from the end: Jinja's `first` is `get(0)` and `last` is `get(-1)`; `none` past either end ([lists and maps](/reference/language/#lists-and-maps)) |
 | `xs + ys` | The two lists joined, `xs`'s elements first |
 | `pathJoin(a, b, …)` | A path joined and normalised, as Go's `path.Join` does: `pathJoin("/srv", "/etc")` is `/srv/etc` |
@@ -193,3 +204,51 @@ a secret (E0210).
 | `x.toIni()` | A map or record as INI: plain keys, then `[sections]` of plain keys; `none` left out |
 | `s.toBase64()`, `s.fromBase64()` | UTF-8 bytes as padded base64, and back (line breaks ignored; bad input is an error) |
 | `s.sha256()` | The SHA-256 digest in lower-case hex, as `sha256sum` prints it |
+| `s.sha1()`, `s.sha512()`, `s.md5()` | The other digests Ansible's `hash` names, as `sha1sum`, `sha512sum` and `md5sum` print them |
+
+## Password hashes
+
+`p.passwordHash(salt)` is Ansible's `password_hash('sha512', salt)`: crypt(3)'s SHA-512 hash,
+`$6$salt$…`, as glibc and `openssl passwd -6 -salt` write it, which is what a `user`'s `password`
+takes. The salt is 1 to 16 characters of `./0-9A-Za-z` (E0347). On a `secret`, such as one from a
+vault, the hash is a `secret` too, made from the password's text only when a run needs it:
+
+```fettle
+role admins()
+  user "deploy"
+    password = secret.vault("secrets.vault", "deploy").passwordHash("q8Ld2vXr")
+```
+
+The salt is given, not drawn at random: a random one would make a new hash, and so a change, on
+every run. A salt that differs between users keeps equal passwords from having equal hashes.
+
+## Network addresses
+
+| Function | What it does |
+|---|---|
+| `s.isIpv4()`, `s.isIpv6()` | Whether `s` is an address of that version (Ansible's `ipv4` and `ipv6` tests) |
+| `s.network()` | A network in CIDR form with its host bits cleared: `"10.1.2.3/24"` is `10.1.2.0/24` |
+| `s.inNetwork(cidr)` | Whether the address `s` is in the network; an address of the other version is in none |
+
+```fettle
+role peers(peers: [string])
+  // The network eth0's first IPv4 address is in, as "10.1.2.0/24"
+  val lan = match host.interface("eth0").ipv4Addresses.get(0)
+    none -> fail "eth0 has no IPv4 address"
+    a -> "${a.ip}/${a.prefix}".network()
+
+  // The peers outside it, which reach the app over TLS
+  file "/etc/app/remote-peers"
+    content = peers.filter(p -> !p.inNetwork(lan)).mkString("\n")
+```
+
+A malformed address or network is E0348: at `fettle check` for a literal, and when evaluated for a
+computed one, which stops that host's plan.
+
+## Not provided
+
+- **`random`, `shuffle` and a random salt.** A plan says the same thing every time it is made; a
+  random value would rewrite a file or reset a password on every run.
+- **`float`.** fettle's one number type is the 64-bit int; `fromJson` refuses a number with a
+  fraction rather than round it.
+- **`from_yaml`.** fettle writes YAML (`toYaml`) and does not read it yet.

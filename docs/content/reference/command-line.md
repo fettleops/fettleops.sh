@@ -114,6 +114,105 @@ server {
 - `check` checks a template against its parameters and reports each mistake, a misplaced `@else` or
   an unclosed block too, at the template's line. `fmt` never touches a template.
 
+### Fragments
+
+A template renders another with the same `render(…)`, inside `${…}`. The path is relative to the
+template that renders it, and `check` checks the arguments against the fragment's `@params`, so a
+wrong one is reported at the line that renders it. A shared piece of text is a fragment with
+typed parameters: what Jinja calls an `include` and a `macro`.
+
+```fettle-template
+@params(name: string)
+location $name {
+  proxy_pass http://127.0.0.1:8080;
+  proxy_set_header Host $$host;
+}
+```
+
+```fettle-template
+@params(domain: string, apps: [string])
+server {
+  listen 443 ssl;
+  server_name $domain;
+@for app in apps
+  ${render("location.tmpl", name = "/$app/")}
+@end
+}
+```
+
+With `apps = ["api", "admin"]` this writes:
+
+```nginx
+server {
+  listen 443 ssl;
+  server_name app.example.com;
+  location /api/ {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header Host $host;
+  }
+  location /admin/ {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header Host $host;
+  }
+}
+```
+
+A template that renders itself, directly or through other templates or functions, is E0345, which
+names the templates in the cycle. Jinja's inheritance (`extends` and `block`) has no counterpart: a
+common skeleton is a template that renders the fragments that differ, or each page renders the
+shared head and foot.
+
+### Indentation
+
+An interpolation alone on its line (blanks before it, nothing after it) puts the line's blanks
+before every line of its text after the first, so a fragment lines up with the nesting it is
+dropped into. An empty line of the text stays empty, and a line end ending the text is left out,
+as the template's line has its own (on a last line with none, the text's is kept). Anywhere else
+the text goes in as it is. That is what lines up `location` above, and a list of YAML entries
+under its key:
+
+```fettle-template
+@params(env: {string: string})
+services:
+  app:
+    image: registry.example.com/app:1.4
+    environment:
+      ${render("env.tmpl", env = env)}
+    restart: always
+```
+
+```fettle-template
+@params(env: {string: string})
+@for (k, v) in env
+$k: "$v"
+@end
+```
+
+The same holds for a value of several lines, a `Match` block of `sshd_config` here:
+
+```fettle-template
+@params(users: [string], sftpRules: string)
+PermitRootLogin no
+AllowUsers ${users.mkString(" ")}
+Match Group sftp
+    $sftpRules
+```
+
+```fettle
+val sftpRules = """
+  ForceCommand internal-sftp
+  ChrootDirectory /srv/sftp/%u
+  AllowTcpForwarding no
+  """
+```
+
+Text with something before it on its line is not indented; `indent(n)` puts `n` spaces before each
+line after the first, as Jinja's `indent` does, for text built that way:
+
+```fettle
+val banner = "Notice:  " + notice.indent(9)
+```
+
 ## fmt
 
 `fmt` writes each file in its canonical form, comments kept: a block comment as written, the lines
