@@ -1,6 +1,6 @@
 ---
 title: The language
-summary: Strings and interpolation, paths and strings, comments, lists and maps, JSON values, values over lines, optional values, modules and private, patterns and assert.
+summary: Strings and interpolation, paths and strings, comments, lists and maps, functions as arguments, writing a value's type, JSON values, values over lines, optional values, modules and private, patterns and assert.
 weight: 55
 ---
 
@@ -121,6 +121,60 @@ val rules = ["OpenSSH"] + allowed
 
 The other functions of lists and maps are listed with the
 [built-in functions](/reference/functions/#strings-lists-maps-and-paths).
+
+## Functions as arguments
+
+`map`, `filter`, `sortBy`, `groupBy` and the other functions of a list take a function written in
+place, which they give each element: `x -> …` takes the element whole. Where the elements are
+tuples, as a map's `entries()` and a list's `zip` are, parameters in parentheses take each one
+apart, as `for (k, v) in` does, and a parameter may itself be a tuple; `_` is a part not read:
+
+```fettle
+role app(env: {string: string}, hosts: [string], ports: [int], weights: [int])
+  file "/etc/app/env"
+    content = env.entries()
+      .filter((_, v) -> v != "")
+      .map((k, v) -> "$k=$v\n")
+      .mkString("")
+  file "/etc/app/upstreams"
+    content = hosts.zip(ports)
+      .zip(weights)
+      .map(((host, port), weight) -> "server $host:$port weight=$weight;\n")
+      .mkString("")
+```
+
+One parameter is always the element whole, a tuple too: `(k, v) -> …` takes a pair apart and
+`p -> …` is the pair. Parameters that do not fit the element are E0203, as a `for` pattern is
+(`a pattern of 3 values cannot match a `(string, int)``). A parameter is a name, `_` or a tuple of
+them: it cannot test the element, as every element is given to it; `filter` or `match` does that.
+
+## Writing a value's type
+
+A `val` may have its type written after its name, at the top of a file, in a role or a function, or
+in a kind's block. It is what gives an empty list, an empty map or `none` a type, and what makes a
+map literal a [`json`](#json-values):
+
+```fettle
+val extraPackages: [string] = []
+val proxy: string? = none
+val daemon: {string: json} = { "live-restore": true, "log-level": "warn" }
+
+role base()
+  for name in ["curl", "git"] + extraPackages
+    package name
+  file "/etc/docker/daemon.json"
+    content = daemon.toPrettyJson()
+```
+
+The value must be one the type accepts, by the rule a function's result follows: a value of
+another type is E0203 (``extraPackages` is a `[string]`, but this is a `[int]``). A list given where
+a `Set[T]` is written becomes that set.
+
+Inside an expression, `(e: T)` writes `e`'s type the same way, where nothing else gives one:
+`([]: [int]).sum()`, `(none: string?)`, `({ "debug": false }: json)`. The parentheses are part of
+it, so it never reads as a map literal's `key: value`, and `(x)`, `(a, b)` and `(k, v) -> …` keep
+their meaning. A type that does not accept the value is E0380, naming both
+(`a `string` cannot be given the type `int``).
 
 ## JSON values
 
