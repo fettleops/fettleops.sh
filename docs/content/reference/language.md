@@ -130,15 +130,14 @@ tuples, as a map's `entries()` and a list's `zip` are, parameters in parentheses
 apart, as `for (k, v) in` does, and a parameter may itself be a tuple; `_` is a part not read:
 
 ```fettle
-role app(env: {string: string}, hosts: [string], ports: [int], weights: [int])
+role app(env: {string: string}, backends: [(string, int)], weights: [int])
   file "/etc/app/env"
     content = env.entries()
       .filter((_, v) -> v != "")
       .map((k, v) -> "$k=$v\n")
       .mkString("")
   file "/etc/app/upstreams"
-    content = hosts.zip(ports)
-      .zip(weights)
+    content = backends.zip(weights)
       .map(((host, port), weight) -> "server $host:$port weight=$weight;\n")
       .mkString("")
 ```
@@ -175,6 +174,37 @@ Inside an expression, `(e: T)` writes `e`'s type the same way, where nothing els
 it, so it never reads as a map literal's `key: value`, and `(x)`, `(a, b)` and `(k, v) -> …` keep
 their meaning. A type that does not accept the value is E0380, naming both
 (`a `string` cannot be given the type `int``).
+
+A tuple's type is written as its value is, its elements' types in parentheses: `(string, int)`.
+It stands wherever a type does — a `val`, a parameter of a function, a role, a kind or a `data`, a
+function's result, an ascription — and inside another type, so a list of pairs is
+`[(string, int)]` and an optional pair `(string, int)?`. A map's `entries()` and a list's `zip`
+fit a list of pairs exactly, and a `val` that takes a tuple apart may say what it takes apart:
+
+```fettle
+data Listener(addr: (string, int), tls: bool = false)
+
+val backends: [(string, int)] = [("10.0.0.5", 8080), ("10.0.0.6", 8080)]
+
+upstreams(bs: [(string, int)]) -> string =
+  bs.map((host, port) -> "server $host:$port;\n").mkString("")
+
+role proxy()
+  val (adminHost, adminPort): (string, int) = ("127.0.0.1", 9000)
+  file "/etc/proxy/upstreams"
+    content = upstreams(backends) + "admin $adminHost:$adminPort;\n"
+```
+
+A tuple of a different number of elements, or with an element of another type, is E0203
+(``backends` is a `[(string, int)]`, but this is a `[(string, string)]``). `(T)` is just `T` in
+parentheses, as `(x)` is just `x`; a tuple of one is `(T,)`, as its value is `(x,)`.
+
+A `val` at the top of a file binds one name: `val (host, port) = …` there is E0390, as its
+names would be seen nowhere. Bind the tuple to one name and take it apart in a role's or a
+function's block.
+
+A tuple is never a command's argument or text in a string whole: take it apart first, with
+`val (host, port) = addr` or a function's `(host, port) -> …`, and pass its elements.
 
 ## JSON values
 
