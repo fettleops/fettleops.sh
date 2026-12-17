@@ -1,6 +1,6 @@
 ---
 title: Custom kinds
-summary: Declaring a resource kind of your own with kind, its probe, ok, apply and show, actions, and the values it works out.
+summary: Declaring a resource kind of your own with kind, its probe, ok, apply and show, exists and remove, actions, and the values it works out.
 weight: 35
 ---
 
@@ -75,28 +75,25 @@ A parameter whose type is `ref` and a kind names a resource of that kind by its 
 then orders the two resources as it orders a file and its directory:
 
 ```fettle
-kind network(name: string, present: bool = true)
-  val verb = if present then "create" else "rm"
+kind network(name: string)
   probe = cmd"docker network inspect $name"
-  ok = (probe.exit == 0) == present
-  apply = cmd"docker network $verb $name"
-  show = "docker network $verb"
+  ok = probe.exit == 0
+  exists = probe.exit == 0
+  apply = cmd"docker network create $name"
+  remove = cmd"docker network rm $name"
+  show = "docker network create"
 
-kind container(
-  name: string,
-  image: string,
-  networks: [ref network] = [],
-  present: bool = true,
-)
-  val run = sh"""
+kind container(name: string, image: string, networks: [ref network] = [])
+  probe = cmd"docker container inspect $name"
+  ok = probe.exit == 0
+  exists = probe.exit == 0
+  apply = sh"""
     docker create --name $name $image &&
     for n in $networks; do docker network connect "$$n" $name; done &&
     docker start $name
     """
-  probe = cmd"docker container inspect $name"
-  ok = (probe.exit == 0) == present
-  apply = if present then run else cmd"docker rm -f $name"
-  show = if present then "run $image" else "remove"
+  remove = cmd"docker rm -f $name"
+  show = "run $image"
 
 role apps()
   container "c2"
@@ -144,6 +141,36 @@ The block sets four parts, each once:
 status (`probe.exit`, an `int`, the kind's own to read). `ok`, `apply` and `show` read `probe`;
 `probe` reads only the parameters, `host` and the module's values.
 
+Two more parts are optional, and read `probe` too:
+
+| Part | What it is |
+|---|---|
+| `exists` | A `bool`: whether the resource is there at all, as declared or not |
+| `remove` | The one `Command` that removes the resource; it needs `exists` |
+
+`exists` lets the plan tell making from changing. `remove` lets a resource be declared
+`present = false`, which every kind's resource may be, as a built-in's may:
+
+```fettle
+kind pgDatabase(name: string, owner: string)
+  probe = cmd("psql", "-tAc", "SELECT datname FROM pg_database")
+  val found = probe.stdout.split("\n").contains(name)
+  ok = found
+  exists = found
+  apply = cmd"createdb --owner $owner $name"
+  remove = cmd"dropdb $name"
+  show = "owned by $owner"
+
+role cleanup()
+  pgDatabase "staging"
+    owner = "app"
+    present = false
+```
+
+A kind does not declare `present` itself (E0370: every kind's resource has it). `remove`
+without `exists` is E0371, and `present = false` on a resource of a kind without `remove` is
+E0372.
+
 A kind whose `apply` makes directories may say which with a fifth part, `makes`, a `[path]` over the
 parameters (`makes = [dir]`, `makes = ["/etc/$name"]`). A path the program creates in a missing
 directory may then be left to a resource of the kind that comes before it, when an entry of its
@@ -153,9 +180,22 @@ taken to make a directory.
 
 ## Planning and applying
 
-Planning runs `probe` with every other probe, in one round trip. Where `ok` holds, the resource is
-in sync. Where it does not, the plan shows `~ kind title show`, and applying runs `apply`, probes
-again, and fails the resource (`did not converge: …`) if `ok` is still false.
+Planning runs `probe` with every other probe, in one round trip, and marks the resource by what
+its parts say:
+
+| Declared | `exists` | `ok` | Plan | Applying runs |
+|---|---|---|---|---|
+| present | false | false | `+ kind title show`, to create | `apply` |
+| present | true, or no `exists` | false | `~ kind title show`, to change | `apply` |
+| present | — | true | nothing | nothing |
+| `present = false` | true | — | `- kind title`, to remove | `remove` |
+| `present = false` | false | — | nothing | nothing |
+
+A resource declared `present = false` reads `exists` alone: `ok`, `apply` and `show` are not
+worked out for it. After `apply` or `remove`, fettle probes again and fails the resource
+(`did not converge: …`) if it is still not as declared. A removed resource is ordered as a
+built-in's removal is: after the resources kept, and before a resource it names with `ref`
+when both go.
 
 A probe that cannot run at all (status 126 or 127), or a part that stops (`fail`), leaves the
 resource unplanned with that reason. The exception is a probe whose program a `package`, `command`
@@ -209,6 +249,9 @@ module's, and plans and `--only` name them with the module (`a.mark x`, `b.mark 
 | E0280 | a parameter named `probe` or `timeout` |
 | E0332 | a `key` parameter that is not a `string`, a `path` or an `int` |
 | E0333 | `key` on the title, which identifies a resource already |
+| E0370 | a parameter named `present`, which every kind's resource has |
+| E0371 | `remove` without `exists` |
+| E0372 | `present = false` on a resource of a kind without `remove` |
 
 ## Actions
 
@@ -261,4 +304,4 @@ kind firewalldService(name: string, allowed: bool = true)
 A `val` is seen only by the lines after it (E0305 names one used above it), shadows nothing (a
 parameter, `probe`, another `val` or a module's name other than a kind's is E0246), and takes no
 part's name (`ok`,
-`show`, `makes`: E0303). One never used is a warning (W0216).
+`show`, `exists`, `remove`, `makes`: E0303). One never used is a warning (W0216).
