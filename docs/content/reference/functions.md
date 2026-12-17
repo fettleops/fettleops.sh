@@ -83,7 +83,7 @@ and the directory is `/srv/billing`.
 | `m.get(k)`, `m.contains(k)`, `m.keys()`, `m.values()` | A map's lookup (`none` when missing), key test, keys and values |
 | `m.merge(other)` | Jinja's `combine`, one level: `other`'s values win |
 | `m.mergeDeep(other)` | `combine(recursive=true)`: maps under one key merged the same way, at any depth |
-| `m.entries()`, `xs.toMap()` | `dict2items` as `(key, value)` pairs, and `items2dict` of pairs, a later key winning; `for (k, v) in m` walks a map directly |
+| `m.entries()`, `xs.toMap()` | `dict2items` as `(key, value)` pairs, and `items2dict` of pairs, a later key winning; `m.entries().map((k, v) -> "$k=$v")` takes each pair apart ([functions as arguments](/reference/language/#functions-as-arguments)), and `for (k, v) in m` walks a map directly |
 | `xs.min()`, `xs.max()` | The least and greatest of ordered elements, as `xs.sort()` orders them; `none` for an empty list |
 | `xs.sum()` | The ints added; `0` for an empty list |
 | `xs.zip(ys)` | Pairs of elements in order, as many as the shorter list has |
@@ -167,7 +167,9 @@ For `app("v1.24.0-rc2")`, `/etc/app/release` holds `1.24.0-rc2 1 24.1.0-rc2`, an
 - **`s.replaceAll(re, with)`** replaces every match. A string is written as it is, `$` and `\`
   included: there are no `$1` references. For the groups, `with` is a function written in place,
   one parameter for each group in order, or one for the whole match where the pattern has none:
-  `s.replaceAll(re"\d+", n -> "<$n>")`. Another count is E0328.
+  `s.replaceAll(re"\d+", n -> "<$n>")`. Another count is E0328. A group the function does not
+  read is `_` (`(_, minor) -> minor`); each group is a `string`, so a tuple of parameters there is
+  E0381.
 
 **An interpolation is matched literally**, whatever characters its value holds: `re"^$user:"` with
 the user `a.b` finds `a.b:` and not `axb:`. It adds no group.
