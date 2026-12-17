@@ -309,6 +309,25 @@ triggers:
   file /etc/app.conf -> service app reload; runs after `file /etc/app.conf`
 ```
 
+### One apply at a time
+
+Two applies on one host at once would each rewrite its pending record and lose the other's actions,
+so an apply holds a lock on the host, `/var/lib/fettle/lock` beside the record (or
+`~/.local/state/fettle/lock` for a non-root login), from before its plan reads the record until it
+is done with the host, the confirmation included. `plan` takes no lock. A second apply waits for the
+lock, saying so once on standard error, with the machine, process and start of the run that holds
+it: `fettle: waiting for another fettle apply on web1 (ctl1, pid 4242, since
+2026-12-17T10:00:00Z)…`.
+
+It waits ten minutes, or half of `--host-timeout` where that is shorter. Where the lock is still
+held then, the host's plan says why in place of its resources, `another fettle apply holds its lock
+(ctl1, pid 4242, since 2026-12-17T10:00:00Z), and did not let it go in 10m`; the host is not
+applied, and the run goes on with the others.
+
+The lock is `flock`'s, which every supported distribution has (util-linux, or busybox's on
+Alpine), held by a process fettle keeps on the host for the run. It ends with that process: an apply
+that is killed, or whose connection drops, leaves no lock behind for the next one to wait for.
+
 ### Parallel hosts
 
 Hosts are planned, and then applied, up to `--parallel n` (32 by default) at once, each on a thread
