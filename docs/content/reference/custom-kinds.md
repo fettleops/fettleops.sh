@@ -178,6 +178,46 @@ directory may then be left to a resource of the kind that comes before it, when 
 [a path's directory](/reference/plan-and-apply/#a-path-s-directory). A kind without `makes` is never
 taken to make a directory.
 
+### A service the probe needs
+
+A kind whose probe can tell nothing until a service runs, as Docker's objects cannot while the
+daemon is down, names that service with `needs`:
+
+```fettle
+kind dockerVolume(name: string)
+  needs = service "docker"
+  probe = cmd"docker volume inspect $name"
+  ok = probe.exit == 0
+  exists = probe.exit == 0
+  apply = cmd"docker volume create $name"
+  remove = cmd"docker volume rm $name"
+  show = "create"
+```
+
+Each resource of the kind then comes after the host's `service "docker"`, wherever that is
+declared. Where the plan starts the service, the resource waits for it instead of reading a
+probe that could not answer:
+
+```
+web1 (ubuntu 26.04, amd64)
+  ~ service docker                     start
+  ~ dockerVolume data                  (waits for service docker to start)
+```
+
+At apply the resource is probed again once the service has started, and planned for real: one
+run starts the daemon and makes the volume, and a second plans nothing. If the start fails, the
+resource is skipped. A resource declared `present = false` waits the same way.
+
+Where the service is already running, the resource plans from its probe as usual. Where the
+program does not start it (no `running = true`, `running = false`, or a service the host does
+not declare at all), the probe's own answer stands, a failure included; naming an undeclared
+service is not an error. A restart a trigger fires does not make the resources wait: the
+service is running when they are planned, and one restarted before a resource's turn has its
+resource probed again then.
+
+`needs` may name several services (`needs = service "docker", service "containerd"`). The
+service's name is a string over the parameters, as `makes` is; it may not read `probe`.
+
 ## Planning and applying
 
 Planning runs `probe` with every other probe, in one round trip, and marks the resource by what
@@ -252,6 +292,7 @@ module's, and plans and `--only` name them with the module (`a.mark x`, `b.mark 
 | E0370 | a parameter named `present`, which every kind's resource has |
 | E0371 | `remove` without `exists` |
 | E0372 | `present = false` on a resource of a kind without `remove` |
+| E0395 | `needs` naming something other than a `service` |
 
 ## Actions
 
@@ -304,4 +345,4 @@ kind firewalldService(name: string, allowed: bool = true)
 A `val` is seen only by the lines after it (E0305 names one used above it), shadows nothing (a
 parameter, `probe`, another `val` or a module's name other than a kind's is E0246), and takes no
 part's name (`ok`,
-`show`, `exists`, `remove`, `makes`: E0303). One never used is a warning (W0216).
+`show`, `exists`, `remove`, `makes`, `needs`: E0303). One never used is a warning (W0216).
