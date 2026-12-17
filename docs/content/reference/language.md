@@ -199,9 +199,22 @@ A tuple of a different number of elements, or with an element of another type, i
 (``backends` is a `[(string, int)]`, but this is a `[(string, string)]``). `(T)` is just `T` in
 parentheses, as `(x)` is just `x`; a tuple of one is `(T,)`, as its value is `(x,)`.
 
-A `val` at the top of a file binds one name: `val (host, port) = …` there is E0390, as its
-names would be seen nowhere. Bind the tuple to one name and take it apart in a role's or a
-function's block.
+A `val` at the top of a file takes a value apart as a role's does. Each name it binds is a
+top-level value of the module, read from every file of it and imported by name; `private` makes
+every name private, and `_` skips an element:
+
+```fettle
+val (dbHost, dbPort): (string, int) = ("db.example.com", 5432)
+
+private val (appUser, _) = ("app", 1000)
+
+role app()
+  file "/etc/app/database"
+    content = "$appUser@$dbHost:$dbPort\n"
+```
+
+Where this file's module is `db`, another module reads the public names with
+`import db.{dbHost, dbPort}`.
 
 A tuple is never a command's argument or text in a string whole: take it apart first, with
 `val (host, port) = addr` or a function's `(host, port) -> …`, and pass its elements.
