@@ -523,7 +523,8 @@ or release is a change of its own, or part of the install:
 ```
 web1 (debian 12, arm64)
   ~ package nginx                                   hold
-  + package redis-server                            install 5:7.0.15-1~deb12u10, hold
+  + package redis-server                            install 5:7.0.15-1~deb12u10,
+ hold
 ```
 
 A hold is laid after the transaction that installs the package and released before the one that
