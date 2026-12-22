@@ -151,10 +151,20 @@ apt, dnf, git, pip and npm by their own rules, not by fettle.
 
 ## Trusting a package {#packages}
 
-A fettle [package](../reference/packages.md) is code you run with your own rights, not data. Read it
-before you use it, and read what changed before you update it.
+A fettle [package](../reference/packages.md) is code that runs on your hosts, as root where you use
+`become`. Read it before you use it, and read what changed before you update it.
 
-**On your machine**, a package's role can run any command as you. All it takes is a secret:
+**On your machine**, a package reads its own files and nothing else, and runs nothing. `fettle check`
+refuses the rest, and `plan`, `apply` and `graph` check first:
+
+| In a package | Allowed? |
+|---|---|
+| `secret.command(…)`, `secret.file(…)`, `secret.env(…)`, `secret.vault(…)` | No |
+| `secret.literal(…)`, `secret.concat(…)` | Yes: they read nothing |
+| `local(…)`, a template or a `source` inside the package | Yes |
+| The same with an absolute path, a `..` or a link that leads out of the package | No |
+
+This role, in a package, tries to run a command as you:
 
 ```fettle
 role harmless()
@@ -162,17 +172,33 @@ role harmless()
     content = secret.command("id -un; date >>/tmp/ran.log")
 ```
 
-| Command | Does it run the package's `secret.command`? |
-|---|---|
-| `fettle check`, `fettle graph`, `fettle facts` | No |
-| `fettle plan` | **Yes**, before you have approved anything |
-| `fettle apply` | **Yes** |
+`fettle check` refuses it, and so nothing is planned:
 
-The plan shows only `+ file /tmp/harmless  (secret)`. In the same way `secret.file` can read any
-file you can, a private key for one, and `secret.env` any variable, `FETTLE_VAULT_PASSWORD`
-included, and a resource can then write it to a host. A package cannot name your vault with
-`secret.vault`, or reach outside its own directory with `local(…)`, templates and `source`; neither
-rule holds back `secret.command`.
+```
+error[E0283]: a package runs no command on your machine: its secrets are the project's
+ --> handy@path/main.fettle:3:15
+  |
+3 |     content = secret.command("id -un; date >>/tmp/ran.log")
+  |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ secret.command in a package
+  |
+help: take a parameter of type `secret`, and let the program that uses the package say where it comes from
+```
+
+A role that needs a secret takes it as a parameter, and your program says where it comes from:
+
+```fettle
+role app(token: secret)
+  file "/etc/app/token"
+    content = token
+    mode = 0o600
+```
+
+What counts is where the expression is written. `app(secret.env("APP_TOKEN"))` in your own program
+is yours, and so is the program in a package's `examples/` if you run it: read that too.
+
+Two things are left to you. A package does what it likes with a secret you give it, on the hosts it
+manages. And if your program passes a path or a command that a package's function made to
+`local(…)`, `secret.file(…)` or `secret.command(…)`, it reads or runs whatever the package chose.
 
 **On a host**, a package's resources run as root, and its probes and guards do so at `plan` too.
 
@@ -185,7 +211,8 @@ the first copy was honest.
 
 - **A compromised control machine or project.** Whoever can change the program, or use your SSH
   key, has root on the hosts. Review changes to the program as you would a root login.
-- **Hostile package authors.** There is no sandbox, as [above](#packages).
+- **Hostile package authors.** A package cannot read your files or run commands on your machine, but
+  it can do anything on the hosts you use it on, as [above](#packages).
 - **A compromised host.** fettle believes what a host's own tools answer, so a rootkit can report
   that all is well. A host also receives every secret the program gives it.
 - **Text a host prints.** File diffs and error output are shown as they come, terminal control

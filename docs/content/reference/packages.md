@@ -173,10 +173,24 @@ project's `vendor/`.
 ## What a package may do
 
 A package's templates, `local(…)` files and `source` paths (relative to the package) are read inside
-it, and a path that leaves it is refused; `private` declarations stay in their module. A package
-declares no hosts and reads no vault: those are the project's, and secrets reach its roles as
-parameters. A package is checked by the same checker as the project.
+it, and a path or a link that leaves it is refused; `private` declarations stay in their module. A
+package declares no hosts: those are the project's. A package is checked by the same checker as the
+project.
 
-That is no sandbox. A package's role may use `secret.command`, `secret.file` and `secret.env`, so
-`fettle plan` and `fettle apply` can run its commands and read your files on your own machine. Read
-a package before you use it; see [trusting a package](../security-model/_index.md#packages).
+A package reads none of your secrets either. `secret.vault`, `secret.command`, `secret.file` and
+`secret.env` in a package's files are an error at `fettle check` (`E0283`); `secret.literal` and
+`secret.concat` are allowed. A role that needs a secret takes a parameter of type `secret`, and the
+program that uses the package fills it:
+
+```fettle
+import app.{app}
+
+apply web -> app(secret.vault("secrets.vault", "appToken"))
+```
+
+The program in a package's `examples/` is a project of its own and may use them all. So may the
+package's own files while you check the package by itself, so check its example too: that is where
+the error shows.
+
+On your hosts a package can do anything a program can. Read it before you use it; see
+[trusting a package](../security-model/_index.md#packages).
