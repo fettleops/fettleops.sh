@@ -381,6 +381,13 @@ host is declared to be:
 - Their `on` and `after` name only resources of the same block (E0493), and they hold no `reboot`
   and no `try` (E0494). A `try` may stand inside another's `try`; the inner one ends first, and its
   failure is the outer one's too.
+- They hold no `once` block (E0495), as they run on each host for itself and only sometimes, so other
+  hosts could wait for a block that never runs. `try` may hold one: if the host that does it fails,
+  that is a failure in the `try` of every host waiting for it, and each runs its own `rescue` and
+  `always`.
+- A [purge](#directory-with-a-source) of a directory declared in `try` still runs last on the host,
+  after `always`. What it removes is safe to remove only once nothing has failed, so a failure holds
+  it back even where a `rescue` dealt with it.
 
 The plan shows each step at its place, `>` for one that will run and `*` for one that may, and counts
 them apart from the changes:
@@ -459,7 +466,9 @@ fail`. It leaves the exit status alone, skips nothing that depends on the resour
 `rescue`, and stops nothing, under `--stop-on-failure` too. Actions the resource triggers do not run,
 as its change did not happen, and stay pending. A resource that cannot be planned is an error with
 `mayFail` or without it. A `directory` hands its `mayFail` to the entries its `source`, `recurse`
-and `purge` manage.
+and `purge` manage. One thing does wait: after an allowed failure no directory of the host is
+[purged](#directory-with-a-source) in that run, as the failed resource may still need what the purge
+would remove.
 
 ### One apply at a time
 
