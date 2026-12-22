@@ -392,12 +392,12 @@ refuses them (exit status 2).
 | `groupMember` | group and user | `user` (required), `present` | shadow utilities or busybox |
 | `authorizedKey` | user and key | `key` (required), `options`, `path`, `present` | POSIX shell and `cksum` |
 | [`knownHost`](#knownhost) | host (and `user`, `port`) | `key` (one key, a list, or `ssh-keyscan`'s lines; needed unless `present = false`), `port` (`22`), `user` (none: `/etc/ssh/ssh_known_hosts`), `present` | POSIX shell and `cksum` |
-| `command` | name | `run` (required), `creates`, `removes`, `unless`, `onlyIf`, `always`, `okStatus` (`[0]`), `failIfOutputHas`; action `run` | POSIX shell |
+| `command` | name | `run` (required), `creates`, `removes`, `unless`, `onlyIf`, `always`, `okStatus` (`[0]`), `failIfOutputHas`, `dir`, `environment`, `user`; action `run` | POSIX shell |
 | [`download`](#download) | path | `url` (required), `sha256` or `sha256From` (one of them), `owner`, `group`, `mode` | `curl` or `wget` |
 | `archive` | path (the kept archive) | `url` or `source`, `sha256`, `into` (both required), `creates`, `owner`, `group`, `stripComponents` (`0`) | `tar` with `gzip`, `xzcat` or `bzip2`, or `unzip`; `curl` or `wget` for a `url` |
-| `package` | name | `present`, `version` (exact or `latest`), `refresh` (index age, `1h`), [`hold`](#a-held-package) | apt (Debian, Ubuntu), dnf (RHEL family, Fedora), apk (Alpine) |
+| `package` | name | `present`, `version` (exact or `latest`), `refresh` (index age, `1h`), [`hold`](#a-held-package) | apt (Debian, Ubuntu), dnf (RHEL family, Fedora), apk (Alpine), zypper (openSUSE, SLES), [pacman](#packages-on-arch-linux) (Arch Linux), [pkg](#packages-on-freebsd) (FreeBSD) |
 | [`debconf`](#debconf) | the question (`tzdata/Areas`) | `type`, `value` (string or secret; both required), `package` (the question's part before `/`) | `debconf-set-selections` (Debian, Ubuntu) |
-| `upgrade` | mode: `safe` or `full` | `refresh` (index age, `1h`); `timeout` is `1h` | apt, dnf, apk, as for `package` |
+| `upgrade` | mode: `safe` or `full` | `refresh` (index age, `1h`); `timeout` is `1h` | as for `package` |
 | `reboot` | `if needed` or `on change` | none of its own; `timeout` is `10m`, `delay` `5s`; action `restart` | `systemctl reboot`, `openrc-shutdown`, else `reboot` |
 | `service` | name (and `user`) | `running`, `enabled`, `masked` (systemd), `user` (the user's own systemd manager); actions `start`, `stop`, `restart`, `reload` | systemd, OpenRC |
 | `aptRepository` | name | `uris`, `suites`, `components`, `architectures`, `key` (URL), `keySha256`, `present` | apt (a deb822 `.sources` file and its key) |
@@ -467,22 +467,23 @@ transaction; the package index is refreshed at most once a run. Packages come af
 A package the host's repositories do not hold cannot be planned: `package "epel-release"` on a
 Fedora host is `x`, with ``there is no package `epel-release` in the host's repositories``. So is
 `version = "latest"` of such a package, an exact `version` they do not hold (``there is no version
-`2.6.0` of package `caddy` ...``; dnf takes a version without its release), and an apt virtual
+`2.6.0` of package `caddy` ...``; dnf, zypper and pacman take a version without its release), and an apt virtual
 package, which no version installs. The exception is a package something earlier in the order may
 still add: an `aptRepository` or `rpmRepository`, another `package` (installing `epel-release`
 adds EPEL), a `command`, or a `file`, `download`, `lineInFile` or `blockInFile` under `/etc/apt/`,
-`/etc/yum.repos.d/` or `/etc/apk/repositories`. While one of those is still to apply, the package
+`/etc/yum.repos.d/`, `/etc/apk/repositories`, `/etc/zypp/repos.d/` or the other files a manager reads
+its repositories from. While one of those is still to apply, the package
 plans as `install (not in the repositories yet)`; the apply installs it in its own transaction
 after them and probes it again first, and a package still missing then fails with the same
 reason.
 
-On apt and apk the probe reads the local index, so its answer holds only for a fresh one. When the
+On apt, apk and zypper the probe reads the local index, so its answer holds only for a fresh one. When the
 index is older than `refresh` and the install refreshes it first, a package it lacks plans as
 `install (not in the index yet; it is refreshed first)`, and the package manager has the last
 word. Once a resource that may add a repository has changed in the run, the index is refreshed
 again before such a package installs.
 
-On dnf a name another package provides is that package. `package "dnf-automatic"` on Fedora 41 or
+On dnf, zypper and pacman a name another package provides is that package. `package "dnf-automatic"` on Fedora 41 or
 later is installed once `dnf5-plugin-automatic`, which provides it, is, and is in sync from then on;
 the plan shows the providing package's version. `present = false` on such a name removes the
 package that provides it, and the plan says which: ``remove 5.2.1-1.fc41 (`dnf-automatic` is
@@ -495,8 +496,53 @@ on a freshly booted Ubuntu, each install, removal and index refresh waits for it
 resource's `timeout`: five minutes by default, 15 minutes with `timeout = 30m`. A lock still held
 then fails the resource with the manager's own message. apt waits through
 `-o DPkg::Lock::Timeout` (apt 1.9.11 and later: Debian 11, Ubuntu 20.04), apk through `--wait`,
-and dnf waits for its own lock. An `upgrade` waits for half its own `timeout`, 30 minutes by
+zypper through `ZYPP_LOCK_TIMEOUT`, pkg through `LOCK_RETRIES`, and dnf waits for its own lock. pacman
+has no such option, so fettle waits until `/var/lib/pacman/db.lck` is gone before it runs pacman; one
+left behind by a pacman that was killed fails with pacman's message, which says how to remove it. An `upgrade` waits for half its own `timeout`, 30 minutes by
 default. `--host-timeout` bounds the whole host, the wait included.
+
+zypper installs no recommended package, as apt does not, and accepts the licences of the packages the
+program declares. Of its informational exit statuses, 102 (a reboot is suggested) and 103 (zypper
+itself was updated) are successes, and so is 106, which the apply reports: a repository that could not
+be refreshed was left out. 107, a package installed whose own script failed, fails the resource.
+
+### Packages on Arch Linux
+
+Arch Linux supports a host upgraded as a whole. A package installed from an index newer than the rest
+of the host may be built against libraries the host does not have, so on pacman the index is refreshed
+only by an [`upgrade "full"`](#upgrade), in the one command that then upgrades everything (`pacman
+-Syu`). A `package` installs from the index as it stands:
+
+```fettle
+upgrade "full"
+
+package "nginx"
+package "certbot"
+```
+
+| Written | On pacman |
+|---|---|
+| `package "nginx"` | installed from the host's index, however old |
+| `version = "1.28.0-1"` | planned only while the index holds that version, as a repository holds one of each package |
+| `version = "latest"` | the newest version in the index; the program must declare an `upgrade "full"`, which keeps the index |
+| `refresh` on a `package` | refused: write it on the `upgrade` |
+| the name of a group (`xfce4`) | refused: declare the packages of it you want |
+| `present = false` | `pacman -R`, which refuses to remove a package another one needs |
+
+A host whose index was never fetched, as a new image's, cannot plan a package until an `upgrade "full"`
+comes before it. With one there, the package plans as `install (not in the repositories yet)` and
+installs after it.
+
+### Packages on FreeBSD
+
+`package` and `upgrade "full"` run FreeBSD's `pkg`, which refreshes its own catalogue, so `refresh` has
+nothing to do. A version is written whole, with the port's revision and epoch (`1.28.0_1,3`), and a
+repository holds one version of a package. A host that has never used `pkg` gets it with its first
+package.
+
+**This has not been run on a FreeBSD host.** It follows pkg's manual pages and source and is tested
+against programs that print what they document. An apply also needs the program `flock`, which FreeBSD's
+base system lacks and the port `sysutils/flock` has, and there is no provider for FreeBSD's services.
 
 ### A held package
 
@@ -515,6 +561,9 @@ package "postgresql-16"
 | apt | `apt-mark hold` | `apt-mark unhold` |
 | dnf | `dnf versionlock add` | `dnf versionlock delete` |
 | apk | the name pinned to its version in `/etc/apk/world` (`nginx=1.26.2-r0`) | `apk add` of the bare name |
+| zypper | `zypper addlock` | `zypper removelock` |
+| pacman | an `IgnorePkg` line in `/etc/pacman.conf` | the name taken out of its `IgnorePkg` lines |
+| pkg | `pkg lock` | `pkg unlock` |
 
 The probe reads the hold with the package (dpkg's selection, apk's world, and on dnf `dnf
 versionlock list`, which it runs only when a package of the host sets `hold`), and a hold to make
@@ -523,14 +572,22 @@ or release is a change of its own, or part of the install:
 ```
 web1 (debian 12, arm64)
   ~ package nginx                                   hold
-  + package redis-server                            install 5:7.0.15-1~deb12u10, hold
+  + package redis-server                            install 5:7.0.15-1~deb12u10,
+ hold
 ```
 
 A hold is laid after the transaction that installs the package and released before the one that
 changes it. When the program changes the version of a package held on the host, the change goes
-through: apt with `--allow-change-held-packages`, dnf by lifting the lock for the transaction and
-laying it again after it. An `upgrade` comes after the packages held from it, so the hold is in
+through: apt with `--allow-change-held-packages`, dnf, zypper and pkg by lifting the lock for the
+transaction and laying it again after it. An `upgrade` comes after the packages held from it, so the hold is in
 place first.
+
+On zypper and pacman a pattern may hold a package (`IgnorePkg = linux*`). It counts as held; `hold =
+false` on it cannot be planned, as the pattern may hold other packages, and the message names it.
+
+pacman and dnf keep the hold of a package they remove, so it holds again once the package is
+reinstalled. `hold = false` beside `present = false` releases it first. zypper and pkg refuse to remove
+a held package, so there the hold always goes with it.
 
 dnf4 (the RHEL family) has `versionlock` only from the package `python3-dnf-plugin-versionlock`;
 dnf5 (Fedora 41 and later) has it itself. Where the command is missing, a hold cannot be planned,
@@ -753,19 +810,28 @@ is the mode:
 upgrade "safe"
 ```
 
-| Mode | apt | dnf | apk |
-|---|---|---|---|
-| `safe`: nothing is removed | `apt-get upgrade` | `dnf upgrade` without obsoletes | `apk upgrade` |
-| `full`: what the upgrade needs may be installed, replaced or removed | `apt-get dist-upgrade` | `dnf upgrade` with obsoletes and `--allowerasing` | `apk upgrade --available` |
+| Manager | `safe`: nothing is removed | `full`: what the upgrade needs may be installed, replaced or removed |
+|---|---|---|
+| apt | `apt-get upgrade` | `apt-get dist-upgrade` |
+| dnf | `dnf upgrade` without obsoletes | `dnf upgrade` with obsoletes and `--allowerasing` |
+| apk | `apk upgrade` | `apk upgrade --available` |
+| zypper | `zypper update --no-allow-name-change` | `zypper dist-upgrade` |
+| pacman | cannot be planned | `pacman -Syu` |
+| pkg | cannot be planned | `pkg upgrade` |
 
-apt's `safe` installs no new package either, and keeps back an upgrade that needs one; dnf and apk
-may install a new dependency in either mode. apt runs with `DEBIAN_FRONTEND=noninteractive` and
+pacman and pkg have no upgrade that promises to remove nothing, so on Arch Linux and FreeBSD write
+`full`. openSUSE Tumbleweed is upgraded with `full` too; a `dist-upgrade` may remove an installed
+package that no repository holds, and the plan lists it. A `safe` upgrade whose simulation removes a
+package cannot be planned.
+
+apt's `safe` installs no new package either, and keeps back an upgrade that needs one; dnf, apk and
+zypper may install a new dependency in either mode. apt runs with `DEBIAN_FRONTEND=noninteractive` and
 keeps a configuration file the administrator changed (`--force-confdef --force-confold`). Like a
 package, it waits for the manager's lock, here for half its `timeout`, which is an hour by default:
 30 minutes. Any other title is `E0295` at `fettle check`.
 
 The probe asks the manager to simulate the upgrade (`apt-get -s`, `dnf check-update`, `apk upgrade
---simulate`), and the plan lists every package it would touch under the resource:
+--simulate`, `zypper --dry-run`, `pacman -Sup`, `pkg upgrade -n`), and the plan lists every package it would touch under the resource:
 
 ```
 web1 (debian 12, amd64)
@@ -779,7 +845,8 @@ Nothing to upgrade is no change. The package index is shared with `package`: it 
 most once a run, by whichever of them comes first, when it is older than the resource's `refresh`
 (one hour unless set); the plan says `the index (older than 1h) is refreshed first`, and with
 nothing pending on a stale index it plans `refresh the index (older than 1h) for newer versions`.
-dnf keeps its own metadata and is never refreshed. On a host whose index a daily job refreshes
+dnf and pkg keep their own metadata and are never refreshed. zypper simulates a `full` upgrade for root
+only, so it is planned with `become`. On a host whose index a daily job refreshes
 (unattended-upgrades), `refresh = 1d` keeps the plan quiet.
 
 An `upgrade` comes after every `aptRepository`; next to `package` resources it goes where the
@@ -798,8 +865,9 @@ note: web1 upgrade safe: a reboot is required (/var/run/reboot-required,
 ```
 
 (printed as one line). Debian and Ubuntu say so in `/var/run/reboot-required`; the RHEL family
-through `needs-restarting -r` when it is installed (dnf-utils); on Alpine, a running kernel whose
-modules are gone from `/lib/modules` has been upgraded.
+through `needs-restarting -r` when it is installed (dnf-utils); openSUSE and SLES through `zypper
+needs-rebooting`. On Alpine and Arch Linux, a running kernel whose modules are gone from
+`/lib/modules` has been upgraded; on FreeBSD, one that is not what `freebsd-version -k` prints.
 
 ### reboot
 
@@ -945,6 +1013,53 @@ accept`, or `its output holds ERROR`) with the last lines of standard error, or 
 the text. A command that handles a secret shows none of its output. A status outside 0 to 255 or an
 empty list is E0293 and an empty `failIfOutputHas` E0294, at `fettle check` when written out and at
 plan when computed. `unless` and `onlyIf` take neither: their status is their answer.
+
+#### Where, with what, and as whom a command runs
+
+Three fields set the command's surroundings, and its `unless` and `onlyIf` run in the same ones,
+so a guard checks what the command would see:
+
+| Field | Type | The command runs |
+|---|---|---|
+| `dir` | path | in that directory |
+| `environment` | `{string: string or secret}` | with those variables exported |
+| `user` | string | as that user, through `su` (needs a root login, or `become`) |
+
+```fettle
+command "migrate"
+  run = cmd("bin/rails", "db:migrate")
+  unless = cmd("bin/rails", "db:migrate:status")
+  dir = "/srv/app"
+  user = "deploy"
+  environment = {
+    "RAILS_ENV": "production",
+    "SECRET_KEY_BASE": secret.vault("app.vault", "key_base"),
+  }
+```
+
+The plan shows them after the reason, a secret's value as `(secret)`: here ``> command migrate
+`unless` failed with status 1 (as deploy in /srv/app with RAILS_ENV=production,
+SECRET_KEY_BASE=(secret))``, on one line.
+
+A variable's name is a letter or `_`, then letters, digits and `_` (E0450), and is given once
+(E0451). A secret value never appears in the plan, the report, the script fettle sends, or any
+process's arguments on the host: it travels on the step's standard input, ahead of the command's
+own `.stdin(…)`, and is exported by the shell that runs the command. A command with a secret
+variable shows none of its output.
+
+`user` wins over an enclosing `as "…"`. The command runs through `su` without a login shell: the
+user's profile files are not read, and `HOME`, `USER`, `LOGNAME` and `SHELL` are the user's.
+
+`creates` and `removes` stay absolute paths, checked as the login; write `"$appDir/done"` where
+Ansible would write a path relative to `chdir`.
+
+A user or directory that is not on the host fails the command at plan, naming it (``there is no
+user `deploy` on the host``), unless a resource before the command is still to make it: then it
+plans as `> command migrate (no user `deploy` yet)` and runs once that has applied. So does a
+directory the command's user cannot enter (`` `deploy` cannot enter `/srv/app` ``), which waits for
+a resource before it that may open it: one that makes the directory, sets its owner or mode or
+those of a directory above it, or puts the user in a group. A command is
+ordered after the `user` it runs as and the `directory` it runs in.
 
 In `run`'s shell text (`sh"…"` or `sh"""…"""`) each interpolation is quoted as one word, and a
 list standing alone as a word, outside any quotes, gives each of its elements a word of its own,
