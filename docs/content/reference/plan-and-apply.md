@@ -241,7 +241,9 @@ Every resource is applied in order: probed again, changed, and probed once more 
 - **Failures.** A resource that fails skips only what depends on it. A resource after it that the
   plan left waiting for something it may supply (a program, a service, a file, a repository's
   package) is still tried, and if that is still missing, its failure names the cause:
-  ``ufw is not installed, and `package ufw` failed``.
+  ``ufw is not installed, and `package ufw` failed``. Two things need every resource before them to
+  have applied: once anything on a host has failed, the host is not restarted by a
+  [`reboot`](#reboot), and no directory is [purged](#directory-with-a-source).
 - **Files.** A file's content travels on standard input to a temporary file beside the target, is
   checked by `validate` (in which `staged`, or `%s`, names the staged file) and moved into place, so a file that does
   not validate never replaces a working one.
@@ -625,6 +627,12 @@ service "chrony"
   running = true
   enabled = true
 ```
+
+Some Debian and Ubuntu packages, Caddy's among them, mask their unit when they are removed without
+being purged, and unmask it when they are installed again. fettle tells such a mask from an
+administrator's by the record the package leaves, so a `package` declared before its `service` puts
+both back in one apply, with no `masked = false`. The service plans as
+`~ service caddy start, enable (masked until its package is installed)`.
 
 The mask is a link to `/dev/null` at `/etc/systemd/system/<unit>`, so systemctl refuses to mask
 a unit whose own file is there; mask a vendor's unit, and remove one of your own with
@@ -1108,7 +1116,23 @@ for all of them.
 
 `purge` removes, in the directory and in each subdirectory its tree made, every entry that no
 resource of the host declares at or below it (a directory with all it holds), listing each in the
-plan under `- purge /srv/site`. It runs with the removals, after everything is created or changed.
+plan under `- purge /srv/site`.
+
+The purge runs last, after every other resource, and is skipped when anything on the host failed:
+a configuration that was refused, or a service that did not reload, may still use the files the
+program no longer declares. The next apply in which nothing fails removes them. Here `validate`
+refused the Caddyfile that names a renewed certificate, so the one in use still names the old:
+
+```
+web1  changed file /etc/caddy/certs/app-2027.crt
+web1  failed  file /etc/caddy/Caddyfile
+web1  skipped purge /etc/caddy/certs
+web1  [2/3]  changed 1, failed 1, skipped 1
+```
+
+The ending says what held the purge back: ``skipped: web1 purge /etc/caddy/certs: `file
+/etc/caddy/Caddyfile` did not apply, and may still need what the purge removes``.
+
 A `directory` declared itself below it is kept with all it holds. It refuses `/`, every directory
 directly under it, each `/home/<name>`, the shared directories of `/usr` and `/var`, and a
 directory an `archive` unpacks into.
