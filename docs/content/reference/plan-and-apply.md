@@ -328,6 +328,57 @@ The lock is `flock`'s, which every supported distribution has (util-linux, or bu
 Alpine), held by a process fettle keeps on the host for the run. It ends with that process: an apply
 that is killed, or whose connection drops, leaves no lock behind for the next one to wait for.
 
+### When a run fails or is interrupted
+
+Run `fettle apply` again. Every built-in kind is made so that an apply stopped at any point, by
+`Ctrl-C`, a lost network, a killed process or a power cut, can be repeated and ends at the declared
+state. The next plan probes the host afresh, so it shows only what is still to do.
+
+- **Files** are written beside their place and moved over it whole. `file`, `download`, the
+  line-editing kinds, keys, job files and repository files are either as they were or as declared,
+  never half written, and an upload cut short is refused before the move.
+- **`archive`, `gitCheckout`, `venv`, `nodeModules` and `npmPackage`** record that they are at work.
+  One that was cut off is shown as a change by the next plan and finished by the next apply. For a
+  `gitCheckout`, finishing resets the tracked files to the commit that was being checked out, so do
+  not edit an interrupted checkout before running fettle again.
+- **Packages** are left to the package manager. Where `dpkg` was interrupted, fettle runs `dpkg
+  --configure -a` and tries again.
+- **Triggered actions** stay in the pending record until they have run, so a restart that an
+  interrupted apply owed is run by the next one.
+- **A step still running on the host** when its connection was lost is waited for before the next
+  apply starts, as is another apply. Scratch files it left are removed.
+
+A `command` is only as safe to repeat as what it runs. Give it a guard (`creates`, `unless`,
+`onlyIf`); one without a guard is marked `!` in the plan, because it runs every time.
+
+#### What fettle tries again by itself
+
+Some failures pass. fettle tries those again without being asked, within limits, and prints a line for
+each:
+
+```
+web1  retry   download /opt/app.tar.gz: the server answered 503; again in 2s
+```
+
+| Failure | Tried again |
+|---|---|
+| The connection to the host is lost | connected again, for about a minute; the resource is then probed, and changed again only if it is not as declared, up to three times |
+| A connection refused, reset or timed out, a name that does not resolve, a status 408, 429, 500, 502, 503 or 504 | after 2, 8 and 30 seconds |
+| Another program holds the package manager's or the account files' lock | every 5 to 15 seconds, until half of the resource's `timeout` |
+| `dpkg` was interrupted earlier | once, after `dpkg --configure -a` |
+
+The end of the apply counts them: `changed 3, retried 2, reconnected 1`. Every other failure is
+reported at once: a 404, a package no repository has, a wrong checksum, a refused login or a changed
+host key. A failure that does not pass is reported with the last error and the number of tries.
+
+A `command`, and the scripts of a kind you declare, are never run again by themselves. If the
+connection is lost while one runs, fettle connects again and probes: a guard or a probe that now
+holds counts as a change, and otherwise the resource fails, saying that how it ended is not known.
+
+A resource's own [`retries`](#waitfor-retries-and-delay) decides alone for the network, server and
+lock failures above: `retries = 0` turns them off, and `retries = 5` tries five more times, `delay`
+apart. Give it to a `command` that is safe to repeat.
+
 ### Parallel hosts
 
 Hosts are planned, and then applied, up to `--parallel n` (32 by default) at once, each on a thread
