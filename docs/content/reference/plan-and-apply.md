@@ -311,6 +311,116 @@ triggers:
   file /etc/app.conf -> service app reload; runs after `file /etc/app.conf`
 ```
 
+### Once for the whole run
+
+A `once` block holds what one host does for every host of the run, such as migrating the database
+that all the web servers use. Here each web server takes a new release, the first one migrates the
+database, and then every one restarts:
+
+```fettle
+connect all
+  user = "deploy"
+  become = Sudo
+
+group web
+  host web1 at "203.0.113.10"
+  host web2 at "203.0.113.11"
+
+role release(version: string)
+  val done = "/srv/app/.migrated-$version"
+  val code = gitCheckout "/srv/app"
+    repo = "https://git.example.com/app.git"
+    tag = version
+  val schema = once
+    command "migrate"
+      run = sh"/srv/app/bin/migrate && touch $done"
+      creates = done
+  service "app"
+    running = true
+    on code, schema -> restart
+
+apply web -> release("v2")
+```
+
+`once` stands alone on its line, and `val schema = once` names the block, for `on` and `after`. The
+plan names the host that does the block, and shows the restart on both:
+
+```
+web1 (debian 12, arm64)
+  ~ gitCheckout /srv/app                            revision 03270658d33a -> 771
+c1e23efd2 (tag v2)
+  > command migrate                                 /srv/app/.migrated-v2 does n
+ot exist; once, on web1
+  > service app                                     restart (gitCheckout /srv/ap
+p, command migrate)
+web2 (debian 12, arm64)
+  ~ gitCheckout /srv/app                            revision 03270658d33a -> 771
+c1e23efd2 (tag v2)
+    command migrate                                 once, on web1
+  > service app                                     restart (gitCheckout /srv/ap
+p, command migrate)
+
+Plan: 2 hosts; 0 to create, 2 to change, 0 to remove, 3 actions.
+```
+
+The apply prints the migration on `web1` only, and a second apply has nothing to do:
+
+```
+web1  changed gitCheckout /srv/app
+web1  changed command migrate
+web1  changed service app: restart
+web2  changed gitCheckout /srv/app
+web2  changed service app: restart
+web1  [3/3]  changed 3
+web2  [2/2]  changed 2
+web1, web2: done in 0 s. 5 changed, 0 failed, 0 unreachable.
+```
+
+- **Which host.** The first of the run, in the inventory's order, that declares the block's resource
+  and can be planned. Where `web1` is unreachable or left out of the run, `web2` does it. The choice
+  is made in the plan and does not move during the apply.
+- **The others wait.** The block keeps its place in the program: on every host, what is declared
+  before it is done before it, and what is declared after it waits until the block is done. The wait
+  does not count in a host's `--host-timeout`.
+- **Once a run, not once a batch.** In a [rollout](#rollouts-failure-limits-and-timeouts) the first
+  batch does the block and later batches do not repeat it, where Ansible's `run_once` under `serial`
+  runs once in each batch. A later batch still runs the old release after the migration, so the
+  old release must work with the new schema.
+- **When it fails.** No other host tries it. Every host skips what comes after the block, so the
+  servers here are not restarted. Each keeps its restart pending for the next apply:
+
+```
+web1  changed gitCheckout /srv/app
+web1  failed  command migrate
+web1  skipped service app
+web2  changed gitCheckout /srv/app
+web2  skipped command migrate
+web2  skipped service app
+web1  [2/3]  changed 1, failed 1, skipped 1
+web2  [1/2]  changed 1, skipped 2
+```
+
+The ending says why: `skipped: web2 command migrate: it is done once a run, on web1, which did not
+do it`.
+
+A `once` block has these limits:
+
+- **fettle remembers nothing between runs.** The command's own guard says whether the work is
+  done. With `always = true` in its place, every apply migrates and restarts every server. A command
+  with only a trigger (`on code -> run`) is not repeated by a second apply, but its run does not
+  count as a change of the command, so `on schema -> restart` restarts nothing.
+- **The guard is read on the host that does the block.** The file `creates` names is on `web1`, so a
+  later run in which `web2` does the block migrates again and restarts again. Use a migration that is
+  safe to repeat, or an `unless` that asks the database.
+- **The plan reads the guard before the new release is there.** With
+  `unless = cmd"/srv/app/bin/migrate --check"`, the old release answers: the plan shows no migration,
+  and the apply, which asks again after the checkout, runs it. On a host with no release yet, that
+  guard cannot run and the command cannot be planned.
+- **A host outside the run is not told.** One left out or unreachable does not get the restart that
+  the migration calls for.
+- A `once` inside another is an error (E0473), and so is a resource declared both inside a block and
+  outside it, or in two blocks (E0474, reported by `plan` and `apply`).
+
 ### One apply at a time
 
 Two applies on one host at once would each rewrite its pending record and lose the other's actions,
