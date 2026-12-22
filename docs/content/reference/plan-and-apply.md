@@ -388,6 +388,8 @@ host is declared to be:
 - A [purge](#directory-with-a-source) of a directory declared in `try` still runs last on the host,
   after `always`. What it removes is safe to remove only once nothing has failed, so a failure holds
   it back even where a `rescue` dealt with it.
+  An action in `try` that the directory triggers runs there for what was written, so a health check
+  after it sees the change; if the purge then removes something, the action runs once more.
 
 The plan shows each step at its place, `>` for one that will run and `*` for one that may, and counts
 them apart from the changes:
