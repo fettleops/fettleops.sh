@@ -521,9 +521,9 @@ versionlock list`, which it runs only when a package of the host sets `hold`), a
 or release is a change of its own, or part of the install:
 
 ```
-web1 (debian 12, amd64)
+web1 (debian 12, arm64)
   ~ package nginx                                   hold
-  + package redis-server                            install 5:7.0.15-1, hold
+  + package redis-server                            install 5:7.0.15-1~deb12u10, hold
 ```
 
 A hold is laid after the transaction that installs the package and released before the one that
@@ -571,8 +571,9 @@ The probe reads debconf's database, `/var/cache/debconf/config.dat` (and `passwo
 `debconf-set-selections` on its standard input, so the answer is never on a command line:
 
 ```
-web1 (debian 12, amd64)
+web1 (debian 12, arm64)
   + debconf tzdata/Areas                            set select "Etc"
+  + package tzdata                                  install 2026f-0+deb12u1
   ~ debconf mysql-server/root_password              value: (secret) -> (secret)
 ```
 
