@@ -28,8 +28,8 @@ role postgres()
 | `host.name`, `host.address` | `string` | The host's name in the inventory, and the address after its `at` |
 | `host.vars` | the group's type | Its variables, the group's defaults under its own |
 | `host.os` | `Os` | `Linux`, `Darwin` or `FreeBsd` |
-| `host.distro` | `Distro` | `Debian(12)`, `Ubuntu("24.04")`, `Fedora(42)`, `Rhel(9)` (Rocky Linux, AlmaLinux and CentOS too), `Alpine("3.20")`, `Arch`, `Macos("15.6")` or `Other("<id>")` |
-| `host.codename` | `string?` | The release's codename: `bookworm` on Debian 12, `noble` on Ubuntu 24.04; `none` on Fedora, RHEL, Alpine, Arch and macOS, which have none |
+| `host.distro` | `Distro` | `Debian(12)`, `Ubuntu("24.04")`, `Fedora(42)`, `Rhel(9)` (Rocky Linux, AlmaLinux and CentOS too), `Alpine("3.20")`, `Suse("16.0")` (openSUSE Leap and Tumbleweed, and SLES), `Arch` (Arch Linux ARM too), `Macos("15.6")` or `Other("<id>")`, which FreeBSD is: `Other("freebsd")` |
+| `host.codename` | `string?` | The release's codename: `bookworm` on Debian 12, `noble` on Ubuntu 24.04; `none` on Fedora, RHEL, Alpine, openSUSE, Arch and macOS, which have none |
 | `host.kernel` | `string` | The kernel's release, as `uname -r` prints it |
 | `host.arch` | `Cpu` | `Amd64` or `Arm64` |
 | `host.init` | `Init` | `Systemd`, `OpenRc`, `Launchd` or `NoInit` |
@@ -132,8 +132,8 @@ changes the file at every run, and the plan never comes out clean. `size` is saf
 | `host.hasPackage("nginx")` | `bool` | Whether the package is installed |
 
 The names are gathered by the facts script with the rest, from the first of `dpkg-query`
-(installed packages only), `rpm -qa`, apk's database and `pacman -Qq` the host has, so a call costs
-no round trip. A name matches a package's name whole: no name another package provides, no prefix.
+(installed packages only), `rpm -qa`, apk's database, `pacman -Qq` and FreeBSD's `pkg query` the host
+has, so a call costs no round trip. A name matches a package's name whole: no name another package provides, no prefix.
 On a host with none of those managers every call is `false`. `fettle facts` prints how many there
 are (`packages  612 installed`), and `--json` writes them.
 
