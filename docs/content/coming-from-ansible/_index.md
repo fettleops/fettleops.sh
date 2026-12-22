@@ -203,6 +203,8 @@ caught before any host is reached ([templates](/reference/command-line/#template
 | `command: …` with `register: r` and `changed_when: false`, then `when: r.rc != 0` on a later task | `unless = cmd(…)` or `onlyIf = cmd(…)` on that later resource, of any kind; a guard's command runs at plan time and only skips the resource ([guards](/reference/plan-and-apply/#guards-on-every-resource)) |
 | `failed_when: result.rc not in [0, 1]` | `okStatus = [0, 1]` on the `command` |
 | `failed_when: "'ERROR' in result.stdout"` | `failIfOutputHas = "ERROR"` on the `command` (standard output or standard error) |
+| `ignore_errors: true` | `mayFail = true` on the resource: the failure is reported and counted, and the host does not fail ([failures that are allowed](/reference/plan-and-apply/#failures-that-are-allowed)) |
+| `block:` with `rescue:` and `always:` | `try`, `rescue` and `always`, with a `before` that runs only when `try` has something to do; a rescued host has still failed and the apply exits 1, where Ansible's `rescue` clears the failure ([recovery](/reference/plan-and-apply/#recovery)) |
 | `retries: 5`, `delay: 10`, `until: result is succeeded` | `retries = 5` and `delay = 10s` on any resource, its own success the test ([retries](/reference/plan-and-apply/#waitfor-retries-and-delay)) |
 | `wait_for: port=5432` (`host=db.internal`) | `waitFor "port 5432"` (with `address = "db.internal"`) |
 | `wait_for: path=/run/app.sock` (`search_regex=ready`) | `waitFor "/run/app.sock"` (with `contains = "ready"`, plain text) |
