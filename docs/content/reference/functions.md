@@ -73,6 +73,8 @@ and the directory is `/srv/billing`.
 | `s.trim()`, `s.toLower()`, `s.toUpper()`, `s.length()` | Jinja's `trim`, `lower`, `upper`, `length` |
 | `s.splitLines()` | Python's `splitlines`: the lines between `\n`, `\r\n` or `\r`, a final line end making no empty line |
 | `s.indent(n)` | Jinja's `indent`: `n` spaces before each line after the first, empty lines left empty (see [templates](/reference/command-line/#indentation)) |
+| `s.comment()`, `s.comment(open)`, `s.comment(open, close)` | Ansible's `comment`: each line after `# `, or after `open` and a space; with `close`, a block with `open` and `close` on lines of their own and the text indented two spaces. A blank line is the marker alone, empty text stays empty, and no empty comment lines are added around it ([the managed-file header](/reference/command-line/#the-managed-file-header)) |
+| `managed` | Ansible's `ansible_managed`: two lines saying the file is managed by fettle and local changes are overwritten, the same on every run; `${managed.comment()}` heads a template |
 | `s.shellQuote()` | Jinja's `quote`: one word for a POSIX shell, single-quoted unless it holds only safe characters (`sh"…"` quotes its interpolations itself) |
 | `s.urlEncode()`, `m.urlEncode()` | Jinja's `urlencode`: a string percent-encoded with `/` kept; a map of text as `k=v&…`, a space written `+` |
 | `s.toInt()` | Sign and decimal digits in 64 bits; anything else is an error (at `check` for a literal) |

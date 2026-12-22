@@ -148,6 +148,87 @@ role hardening()
       content = "server_tokens off;\n"
 ```
 
+## Files
+
+`host.file(path)` reads what is at a path on the host: whether it exists, what it is, and its
+mode, owner, size and checksum. It is Ansible's `stat` followed by `register` and `when`, as one
+typed value:
+
+| Field | Type | What it is |
+|---|---|---|
+| `path` | `path` | The path, made absolute and normal (`/etc//./x` is `/etc/x`) |
+| `exists` | `bool` | Whether anything is there, a broken link included |
+| `isFile` | `bool` | A regular file, or a link to one |
+| `isDir` | `bool` | A directory, or a link to one |
+| `isLink` | `bool` | A symbolic link |
+| `linkTarget` | `string?` | Where a link points, as written |
+| `mode` | `string?` | The permission bits as four octal digits (`"0644"`) |
+| `owner` | `string?` | The owning user's name |
+| `group` | `string?` | The owning group's name |
+| `size` | `size?` | The size in bytes |
+| `sha256` | `string?` | The SHA-256 of a readable regular file up to 16 MiB |
+
+A link has its own `linkTarget` and the other fields of what it leads to. A missing path has
+`exists` false and none of the optional fields.
+
+A common Ansible pattern writes a drop-in only where the OpenSSH server reads drop-ins (OpenSSH
+8.2 and later):
+
+```yaml
+- ansible.builtin.stat:
+    path: /etc/ssh/sshd_config.d
+  register: dropins
+
+- ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/50-hardening.conf
+    content: "PasswordAuthentication no\n"
+  when: dropins.stat.exists and dropins.stat.isdir
+```
+
+In fettle the read is a value, and the `when` an `if`:
+
+```fettle
+role sshd()
+  if host.file("/etc/ssh/sshd_config.d").isDir
+    file "/etc/ssh/sshd_config.d/50-hardening.conf"
+      content = "PasswordAuthentication no\n"
+  else
+    lineInFile "/etc/ssh/sshd_config"
+      line = "PasswordAuthentication no"
+      replaces = "^#?PasswordAuthentication"
+```
+
+**The path may be computed**, from a parameter, a fact or another read. fettle evaluates the
+program, reads every path it asked for in one round trip, and evaluates it again with the reads
+among its facts. A path built from what a read gave costs one round more; a program that still asks
+for new paths after 8 rounds is refused. A program that reads no file costs nothing extra.
+
+```fettle
+role certs()
+  // The certificate the link points at, read in a second round.
+  val live = host.file("/etc/ssl/app/current.pem")
+  val cert = host.file(live.linkTarget.orElse("/nonexistent"))
+  if cert.exists && cert.mode.orElse("") != "0600"
+    file cert.path
+      mode = 0o600
+```
+
+**It runs no command of the program's.** The read is a script fettle writes itself, using `test`,
+`readlink`, `stat`, `ls` and a checksum tool, so a plan stays read-only on the host by construction.
+To decide by a command's result, put `unless` or `onlyIf` on the resource
+([guards](/reference/plan-and-apply/#guards-on-every-resource)).
+
+**It is the host before the apply**, as `hasPackage` is: a file the same run creates still reads as
+missing.
+
+**A path the login may not look at stops the host's plan** (E0421), rather than reading as missing,
+which would be a wrong answer. Without `become`, read only what the login may see. A secret cannot be
+the path (E0267, or E0422 where a function hides it), since the path travels on the read's command
+line.
+
+`fettle facts --json` writes the reads under `files`. `fettle graph --facts` refuses a path its
+facts lack (E0420): add it to `files`, or plan against the host.
+
 ## Facts in a file
 
 `fettle facts <host> --json` writes the facts as `fettle graph --facts` reads them, to evaluate a
