@@ -392,7 +392,7 @@ refuses them (exit status 2).
 | `groupMember` | group and user | `user` (required), `present` | shadow utilities or busybox |
 | `authorizedKey` | user and key | `key` (required), `options`, `path`, `present` | POSIX shell and `cksum` |
 | [`knownHost`](#knownhost) | host (and `user`, `port`) | `key` (one key, a list, or `ssh-keyscan`'s lines; needed unless `present = false`), `port` (`22`), `user` (none: `/etc/ssh/ssh_known_hosts`), `present` | POSIX shell and `cksum` |
-| `command` | name | `run` (required), `creates`, `removes`, `unless`, `onlyIf`, `always`, `okStatus` (`[0]`), `failIfOutputHas`; action `run` | POSIX shell |
+| `command` | name | `run` (required), `creates`, `removes`, `unless`, `onlyIf`, `always`, `okStatus` (`[0]`), `failIfOutputHas`, `dir`, `environment`, `user`; action `run` | POSIX shell |
 | [`download`](#download) | path | `url` (required), `sha256` or `sha256From` (one of them), `owner`, `group`, `mode` | `curl` or `wget` |
 | `archive` | path (the kept archive) | `url` or `source`, `sha256`, `into` (both required), `creates`, `owner`, `group`, `stripComponents` (`0`) | `tar` with `gzip`, `xzcat` or `bzip2`, or `unzip`; `curl` or `wget` for a `url` |
 | `package` | name | `present`, `version` (exact or `latest`), `refresh` (index age, `1h`), [`hold`](#a-held-package) | apt (Debian, Ubuntu), dnf (RHEL family, Fedora), apk (Alpine), zypper (openSUSE, SLES), [pacman](#packages-on-arch-linux) (Arch Linux), [pkg](#packages-on-freebsd) (FreeBSD) |
@@ -1013,6 +1013,53 @@ accept`, or `its output holds ERROR`) with the last lines of standard error, or 
 the text. A command that handles a secret shows none of its output. A status outside 0 to 255 or an
 empty list is E0293 and an empty `failIfOutputHas` E0294, at `fettle check` when written out and at
 plan when computed. `unless` and `onlyIf` take neither: their status is their answer.
+
+#### Where, with what, and as whom a command runs
+
+Three fields set the command's surroundings, and its `unless` and `onlyIf` run in the same ones,
+so a guard checks what the command would see:
+
+| Field | Type | The command runs |
+|---|---|---|
+| `dir` | path | in that directory |
+| `environment` | `{string: string or secret}` | with those variables exported |
+| `user` | string | as that user, through `su` (needs a root login, or `become`) |
+
+```fettle
+command "migrate"
+  run = cmd("bin/rails", "db:migrate")
+  unless = cmd("bin/rails", "db:migrate:status")
+  dir = "/srv/app"
+  user = "deploy"
+  environment = {
+    "RAILS_ENV": "production",
+    "SECRET_KEY_BASE": secret.vault("app.vault", "key_base"),
+  }
+```
+
+The plan shows them after the reason, a secret's value as `(secret)`: here ``> command migrate
+`unless` failed with status 1 (as deploy in /srv/app with RAILS_ENV=production,
+SECRET_KEY_BASE=(secret))``, on one line.
+
+A variable's name is a letter or `_`, then letters, digits and `_` (E0450), and is given once
+(E0451). A secret value never appears in the plan, the report, the script fettle sends, or any
+process's arguments on the host: it travels on the step's standard input, ahead of the command's
+own `.stdin(…)`, and is exported by the shell that runs the command. A command with a secret
+variable shows none of its output.
+
+`user` wins over an enclosing `as "…"`. The command runs through `su` without a login shell: the
+user's profile files are not read, and `HOME`, `USER`, `LOGNAME` and `SHELL` are the user's.
+
+`creates` and `removes` stay absolute paths, checked as the login; write `"$appDir/done"` where
+Ansible would write a path relative to `chdir`.
+
+A user or directory that is not on the host fails the command at plan, naming it (``there is no
+user `deploy` on the host``), unless a resource before the command is still to make it: then it
+plans as `> command migrate (no user `deploy` yet)` and runs once that has applied. So does a
+directory the command's user cannot enter (`` `deploy` cannot enter `/srv/app` ``), which waits for
+a resource before it that may open it: one that makes the directory, sets its owner or mode or
+those of a directory above it, or puts the user in a group. A command is
+ordered after the `user` it runs as and the `directory` it runs in.
 
 In `run`'s shell text (`sh"…"` or `sh"""…"""`) each interpolation is quoted as one word, and a
 list standing alone as a word, outside any quotes, gives each of its elements a word of its own,
