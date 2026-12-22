@@ -154,8 +154,9 @@ apt, dnf, git, pip and npm by their own rules, not by fettle.
 A fettle [package](../reference/packages.md) is code that runs on your hosts, as root where you use
 `become`. Read it before you use it, and read what changed before you update it.
 
-**On your machine**, a package reads its own files and nothing else, and runs nothing. `fettle check`
-refuses the rest, and `plan`, `apply` and `graph` check first:
+**On your machine**, a package reads its own files and nothing else, and runs nothing, unless your
+machine is itself the host (`--local`). `fettle check` refuses the rest, and `plan`, `apply` and
+`graph` check first:
 
 | In a package | Allowed? |
 |---|---|
@@ -172,17 +173,8 @@ role harmless()
     content = secret.command("id -un; date >>/tmp/ran.log")
 ```
 
-`fettle check` refuses it, and so nothing is planned:
-
-```
-error[E0283]: a package runs no command on your machine: its secrets are the project's
- --> handy@path/main.fettle:3:15
-  |
-3 |     content = secret.command("id -un; date >>/tmp/ran.log")
-  |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ secret.command in a package
-  |
-help: take a parameter of type `secret`, and let the program that uses the package say where it comes from
-```
+`fettle check` refuses it (`E0283`, "a package runs no command on your machine: its secrets are the
+project's"), so nothing of it is planned or run.
 
 A role that needs a secret takes it as a parameter, and your program says where it comes from:
 
