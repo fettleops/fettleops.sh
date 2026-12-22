@@ -988,7 +988,10 @@ Ansible would write a path relative to `chdir`.
 
 A user or directory that is not on the host fails the command at plan, naming it (``there is no
 user `deploy` on the host``), unless a resource before the command is still to make it: then it
-plans as `> command migrate (no user `deploy` yet)` and runs once that has applied. A command is
+plans as `> command migrate (no user `deploy` yet)` and runs once that has applied. So does a
+directory the command's user cannot enter (`` `deploy` cannot enter `/srv/app` ``), which waits for
+a resource before it that may open it: one that makes the directory, sets its owner or mode or
+those of a directory above it, or puts the user in a group. A command is
 ordered after the `user` it runs as and the `directory` it runs in.
 
 In `run`'s shell text (`sh"…"` or `sh"""…"""`) each interpolation is quoted as one word, and a
