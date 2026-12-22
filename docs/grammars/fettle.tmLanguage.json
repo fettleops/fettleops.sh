@@ -208,8 +208,17 @@
     },
 
     "declaration": {
-      "comment": "The words that introduce a name, with the name. `host` and `at` are contextual: a keyword only in `host <name> at`, an ordinary name elsewhere. `action` is too: a keyword only in a kind's `action <name> =`. `group` declares a group at the top level (column 0); indented, it is the resource kind or a field.",
+      "comment": "The words that introduce a name, with the name. `host` and `at` are contextual: a keyword only in `host <name> at`, an ordinary name elsewhere. `action` is too: a keyword only in a kind's `action <name> =`. `once` is too: a keyword only as the whole of a statement or of what a `val` binds, its block on the lines below. `group` declares a group at the top level (column 0); indented, it is the resource kind or a field.",
       "patterns": [
+        {
+          "match": "^\\s+(?:(val)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)\\s*(=)\\s*)?(once)(?=\\s*(?:$|//|/\\*))",
+          "captures": {
+            "1": { "name": "keyword.declaration.fettle" },
+            "2": { "name": "variable.other.fettle" },
+            "3": { "name": "keyword.operator.assignment.fettle" },
+            "4": { "name": "keyword.control.fettle" }
+          }
+        },
         {
           "match": "(?<![\\p{L}\\p{N}_])(data)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
           "captures": {
