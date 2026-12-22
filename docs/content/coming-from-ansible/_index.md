@@ -203,6 +203,9 @@ caught before any host is reached ([templates](/reference/command-line/#template
 | `command: …` with `register: r` and `changed_when: false`, then `when: r.rc != 0` on a later task | `unless = cmd(…)` or `onlyIf = cmd(…)` on that later resource, of any kind; a guard's command runs at plan time and only skips the resource ([guards](/reference/plan-and-apply/#guards-on-every-resource)) |
 | `failed_when: result.rc not in [0, 1]` | `okStatus = [0, 1]` on the `command` |
 | `failed_when: "'ERROR' in result.stdout"` | `failIfOutputHas = "ERROR"` on the `command` (standard output or standard error) |
+| `command: … args: chdir: /srv/app` | `dir = "/srv/app"` on the `command`; its `unless` and `onlyIf` run there too, and `creates` stays an absolute path ([where a command runs](/reference/plan-and-apply/#where-with-what-and-as-whom-a-command-runs)) |
+| `environment: {DEBIAN_FRONTEND: noninteractive}` on a task | `environment = { "DEBIAN_FRONTEND": "noninteractive" }` on the `command`; a value may be a secret, which never reaches the plan or a command line |
+| `become_user: postgres` on a `command` task | `user = "postgres"` on the `command`, or an `as "postgres"` block around several; its guards run as that user too |
 | `retries: 5`, `delay: 10`, `until: result is succeeded` | `retries = 5` and `delay = 10s` on any resource, its own success the test ([retries](/reference/plan-and-apply/#waitfor-retries-and-delay)) |
 | `wait_for: port=5432` (`host=db.internal`) | `waitFor "port 5432"` (with `address = "db.internal"`) |
 | `wait_for: path=/run/app.sock` (`search_regex=ready`) | `waitFor "/run/app.sock"` (with `contains = "ready"`, plain text) |
@@ -216,11 +219,16 @@ caught before any host is reached ([templates](/reference/command-line/#template
 | `serial`, `max_fail_percentage` | `rollout = Batches(size = …, maxFailures = …)` and `--max-failures`, a count of hosts rather than a percentage |
 | `apt: upgrade=yes` (or `safe`), `dnf: name='*' state=latest` | `upgrade "safe"` ([upgrade](/reference/plan-and-apply/#upgrade)) |
 | `apt: upgrade=dist` (or `full`) | `upgrade "full"` |
+| `community.general.zypper: name=nginx state=present` | `package "nginx"`; `disable_recommends` and `auto_agree_with_licenses` are how it always installs, and `oldpackage` follows from an older `version` |
+| `community.general.zypper: name='*' state=latest`, `state=dist-upgrade` | `upgrade "safe"`, `upgrade "full"` |
+| `community.general.pacman: update_cache=yes upgrade=yes` | `upgrade "full"` ([packages on Arch Linux](/reference/plan-and-apply/#packages-on-arch-linux)) |
+| `community.general.pacman: name=nginx update_cache=yes` | `upgrade "full"`, then `package "nginx"`: the index is never refreshed for one package, which would be a partial upgrade |
+| `community.general.pkgng: name=nginx state=present` | `package "nginx"` ([packages on FreeBSD](/reference/plan-and-apply/#packages-on-freebsd)) |
 | `apt: update_cache=yes cache_valid_time=3600` | `refresh = 1h` on a `package` or an `upgrade` (the default) |
 | `debconf: name=tzdata question=tzdata/Areas vtype=select value=Etc` | `debconf "tzdata/Areas"` with `type = "select"` and `value = "Etc"`, titled by the question; the package is the question's part before `/` unless `package` says otherwise, and the answer comes before that `package`; a `secret` value or a `password` question is never shown ([debconf](/reference/plan-and-apply/#debconf)) |
-| `dpkg_selections: name=nginx selection=hold`, `community.general.dnf_versionlock`, `apk add nginx=1.26.2-r0` | `hold = true` on the `package`, `hold = false` to release it; apt's hold, dnf's versionlock or apk's pin, which an `upgrade` leaves alone ([a held package](/reference/plan-and-apply/#a-held-package)) |
+| `dpkg_selections: name=nginx selection=hold`, `community.general.dnf_versionlock`, `zypper addlock nginx`, `apk add nginx=1.26.2-r0` | `hold = true` on the `package`, `hold = false` to release it; apt's hold, dnf's versionlock, zypper's and pkg's locks, pacman's `IgnorePkg` or apk's pin, which an `upgrade` leaves alone ([a held package](/reference/plan-and-apply/#a-held-package)) |
 | `package_facts:`, then `when: "'nginx' in ansible_facts.packages"` | `if host.hasPackage("nginx")`, gathered with the other facts and true of the host before the apply ([packages](/reference/facts/#packages)) |
-| `reboot:` under `when: reboot_required.stat.exists` | `reboot "if needed"`, which reads `/var/run/reboot-required`, `needs-restarting -r` or Alpine's kernel modules itself ([reboot](/reference/plan-and-apply/#reboot)); without it, a `note:` line at the end of `fettle apply` |
+| `reboot:` under `when: reboot_required.stat.exists` | `reboot "if needed"`, which reads `/var/run/reboot-required`, `needs-restarting -r`, `zypper needs-rebooting` or, on Alpine and Arch Linux, the kernel's modules itself ([reboot](/reference/plan-and-apply/#reboot)); without it, a `note:` line at the end of `fettle apply` |
 | a handler `reboot: reboot_timeout=1200` | `reboot "on change"` with `on conf -> restart` and `timeout = 20m` |
 | `reboot: test_command=…` | a `waitFor` after the `reboot` |
 | `sysctl: name=net.ipv4.ip_forward value=1 sysctl_set=yes` | `sysctl "net.ipv4.ip_forward"` with `value = "1"`: the running value and a drop-in in `/etc/sysctl.d` ([sysctl](/reference/plan-and-apply/#sysctl)) |
