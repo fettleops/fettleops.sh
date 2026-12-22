@@ -41,7 +41,19 @@ role database()
 
 A secret goes where a field takes one — a `file`'s `content`, a `user`'s `password`, a
 `SudoPassword` — or to a command on its standard input with `.stdin(…)`. `secret.concat` joins text
-to a secret, and the result is again a secret. Interpolating one is refused by `fettle check`:
+to a secret, and the result is again a secret. An argument may also be a list of strings or of
+secrets, whose elements are joined where it stands, so a map of secrets becomes an environment file:
+
+```fettle
+role environment(vars: {string: secret})
+  file "/etc/app/environment"
+    content = secret.concat(
+      vars.entries().map((name, v) -> secret.concat(name, "=", v, "\n")),
+    )
+    mode = 0o600
+```
+
+Interpolating a secret is refused by `fettle check`:
 
 ```
 error[E0210]: a secret cannot be interpolated into a string

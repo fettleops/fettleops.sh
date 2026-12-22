@@ -99,6 +99,14 @@ block comment is white space: a line's indentation is the blanks before it, a li
 counts for nothing, and code after a `*/` carries on the line the comment began. One never closed
 is E0115; a `*/` outside one is E0116.
 
+A path or a glob that holds `/*`, such as `/api/*`, opens a comment inside a block comment, which
+then needs a `*/` of its own; E0115 points at it. In a `//` comment the same path is text:
+
+```fettle
+// Requests under /api/* go to the application.
+val upstream = "127.0.0.1:3000"
+```
+
 ## Lists and maps
 
 A list type is written `[T]` and a map type `{K: V}`, as their literals are (`["a"]`,
@@ -304,11 +312,37 @@ role backup(name: string, init: string)
     content = name
 ```
 
-A line ending at `=` or at an arm's `->` with nothing indented under it is E0150. `fettle fmt` puts
+`val`s may stand in such a block before its value, wherever the block is: a function's body, an
+`if`'s branch, an arm, a field. Each names a part of the value for the lines after it, and is seen
+nowhere else:
+
+```fettle
+data Site(domains: [string], port: int = 443)
+
+confPath(site: Site) -> string =
+  val first = site.domains.get(0).orElse("default")
+  val name = first.replaceAll(re"[^A-Za-z0-9.-]+", "_")
+  "/etc/nginx/conf.d/$name-${site.port}.conf"
+```
+
+The block holds `val`s and then one value, and nothing else. A `val` nothing reads is the warning
+W0216, and one that takes a name already in use is E0246, as in a role.
+
+A line ending at `=` or at an arm's `->` with no value under it is E0150. `fettle fmt` puts
 a value back after its `=` or `->` where it fits, and lays out in these forms an `if` that does not
 fit (a branch goes in a block where it does not fit on its line or holds `"""…"""` text over lines),
 a call chain that does not, one call a line, and a function's body or an arm's value that does not
-fit after its header or its `->` but does on the line under it.
+fit after its header or its `->` but does on the line under it. A `match` too long for the line of
+its `=` or `->` goes under it too. In a list, a call's arguments or any other brackets a line may
+end anywhere, and an `if` too long for its line is written there with its `else` under it:
+
+```fettle
+private sslLines(modern: bool, stapling: bool) -> [string] = [
+  if modern then "ssl_protocols TLSv1.3;"
+  else "ssl_protocols TLSv1.2 TLSv1.3; ssl_prefer_server_ciphers off;",
+  if stapling then "ssl_stapling on;" else "ssl_stapling off;",
+]
+```
 
 ## Optional values
 
@@ -425,3 +459,20 @@ role proxy(engine: string)
       package "caddy"
     _ -> fail "no proxy named $engine"
 ```
+
+An arm with nothing under its `->` declares nothing. A `match` covers every value, so an arm is
+written where there is nothing to do as well:
+
+```fettle
+role monitoring(agent: string?)
+  match agent
+    none ->
+    name ->
+      package name
+      service name
+        running = true
+        enabled = true
+```
+
+Only an arm may be empty. An `if` needs no `else`, and an `if`, `for`, `as` or role with nothing
+under it is E0150.
