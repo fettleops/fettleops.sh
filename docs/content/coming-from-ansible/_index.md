@@ -204,7 +204,7 @@ caught before any host is reached ([templates](/reference/command-line/#template
 | `failed_when: result.rc not in [0, 1]` | `okStatus = [0, 1]` on the `command` |
 | `failed_when: "'ERROR' in result.stdout"` | `failIfOutputHas = "ERROR"` on the `command` (standard output or standard error) |
 | `command: … args: chdir: /srv/app` | `dir = "/srv/app"` on the `command`; its `unless` and `onlyIf` run there too, and `creates` stays an absolute path ([where a command runs](/reference/plan-and-apply/#where-with-what-and-as-whom-a-command-runs)) |
-| `environment: {DEBIAN_FRONTEND: noninteractive}` on a task | `environment = {"DEBIAN_FRONTEND": "noninteractive"}` on the `command`; a value may be a secret, which never reaches the plan or a command line |
+| `environment: {DEBIAN_FRONTEND: noninteractive}` on a task | `environment = { "DEBIAN_FRONTEND": "noninteractive" }` on the `command`; a value may be a secret, which never reaches the plan or a command line |
 | `become_user: postgres` on a `command` task | `user = "postgres"` on the `command`, or an `as "postgres"` block around several; its guards run as that user too |
 | `retries: 5`, `delay: 10`, `until: result is succeeded` | `retries = 5` and `delay = 10s` on any resource, its own success the test ([retries](/reference/plan-and-apply/#waitfor-retries-and-delay)) |
 | `wait_for: port=5432` (`host=db.internal`) | `waitFor "port 5432"` (with `address = "db.internal"`) |
