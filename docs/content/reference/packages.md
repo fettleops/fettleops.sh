@@ -175,5 +175,8 @@ project's `vendor/`.
 A package's templates, `local(…)` files and `source` paths (relative to the package) are read inside
 it, and a path that leaves it is refused; `private` declarations stay in their module. A package
 declares no hosts and reads no vault: those are the project's, and secrets reach its roles as
-parameters. A package is checked by the same checker as the project, and nothing in it runs on the
-operator's machine.
+parameters. A package is checked by the same checker as the project.
+
+That is no sandbox. A package's role may use `secret.command`, `secret.file` and `secret.env`, so
+`fettle plan` and `fettle apply` can run its commands and read your files on your own machine. Read
+a package before you use it; see [trusting a package](../security-model/_index.md#packages).
