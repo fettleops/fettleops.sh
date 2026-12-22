@@ -203,6 +203,8 @@ caught before any host is reached ([templates](/reference/command-line/#template
 | `command: …` with `register: r` and `changed_when: false`, then `when: r.rc != 0` on a later task | `unless = cmd(…)` or `onlyIf = cmd(…)` on that later resource, of any kind; a guard's command runs at plan time and only skips the resource ([guards](/reference/plan-and-apply/#guards-on-every-resource)) |
 | `failed_when: result.rc not in [0, 1]` | `okStatus = [0, 1]` on the `command` |
 | `failed_when: "'ERROR' in result.stdout"` | `failIfOutputHas = "ERROR"` on the `command` (standard output or standard error) |
+| `ignore_errors: true` | `mayFail = true` on the resource: the failure is reported and counted, and the host does not fail ([failures that are allowed](/reference/plan-and-apply/#failures-that-are-allowed)) |
+| `block:` with `rescue:` and `always:` | `try`, `rescue` and `always`, with a `before` that runs only when `try` has something to do; a rescued host has still failed and the apply exits 1, where Ansible's `rescue` clears the failure ([recovery](/reference/plan-and-apply/#recovery)) |
 | `command: … args: chdir: /srv/app` | `dir = "/srv/app"` on the `command`; its `unless` and `onlyIf` run there too, and `creates` stays an absolute path ([where a command runs](/reference/plan-and-apply/#where-with-what-and-as-whom-a-command-runs)) |
 | `environment: {DEBIAN_FRONTEND: noninteractive}` on a task | `environment = { "DEBIAN_FRONTEND": "noninteractive" }` on the `command`; a value may be a secret, which never reaches the plan or a command line |
 | `become_user: postgres` on a `command` task | `user = "postgres"` on the `command`, or an `as "postgres"` block around several; its guards run as that user too |

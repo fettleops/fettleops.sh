@@ -9,6 +9,7 @@
     { "include": "#string" },
     { "include": "#number" },
     { "include": "#declaration" },
+    { "include": "#section" },
     { "include": "#resource" },
     { "include": "#field" },
     { "include": "#namedArgument" },
@@ -263,6 +264,12 @@
           }
         }
       ]
+    },
+
+    "section": {
+      "comment": "A block of a `try`: its word alone on its line, a comment after it allowed. Anywhere else the word is a name (`always = true`).",
+      "match": "^\\s*(before|try|rescue|always)(?=\\s*(?:$|//|/\\*))",
+      "captures": { "1": { "name": "keyword.control.fettle" } }
     },
 
     "resource": {

@@ -22,8 +22,9 @@ role tools()
 ## Parameters
 
 The first parameter is the title, a `string` or a `path`; the others are the resource's fields,
-required unless they have a default. Every resource of the kind also takes `timeout` and `after`,
-and may be the source of another resource's `on … -> action`. A reference to one
+required unless they have a default. Every resource of the kind also takes the fields
+[every kind takes](/reference/plan-and-apply/#resource-kinds) (`timeout`, `retries`, `delay`,
+`unless`, `onlyIf` and `mayFail`) and `after`, and may be the source of another resource's `on … -> action`. A reference to one
 (`val g = gitConfig "…"`) reads its parameters as fields (`g.value`).
 
 A parameter may share a kind's name, as the built-in `user`'s `group` field shares the kind
