@@ -1688,6 +1688,66 @@ error[E0474]: `directory /srv/app` is declared both inside a `once` block and
 outside it
 ```
 
+### E0493: a recovery section waits for a resource outside it {#e0493}
+
+In a `before`, `rescue` or `always` section, `on` and `after` name only what the section itself
+declares. Declare the resource there too, or leave out the `on` or `after`: a section runs at its
+own time.
+
+```fettle
+val conf = file "/etc/app.conf"
+  content = "port = 80"
+try
+  package "app"
+rescue
+  service "app"
+    running = true
+    on conf -> restart
+```
+
+```
+error[E0493]: `on` in a section names `conf`, which the section does not
+declare, so it is not applied with it
+```
+
+### E0494: a `reboot` or `try` in a recovery section {#e0494}
+
+A `before`, `rescue` or `always` section holds neither, itself or through a role it calls: a host is
+never restarted after a failure. Put the `reboot` after the block, and an inner `try` in the outer
+one's `try`.
+
+```fettle
+try
+  package "app"
+always
+  reboot "if needed"
+```
+
+```
+error[E0494]: a `before`, `rescue` or `always` cannot restart the host: a host
+is never restarted after a failure
+```
+
+### E0495: a `once` block in a recovery section {#e0495}
+
+These sections run on each host for itself, and only sometimes, so the other hosts could wait for a
+`once` step that never runs. Put the `once` block outside them.
+
+```fettle
+try
+  package "app"
+always
+  once
+    command "report"
+      run = cmd"/srv/app/report"
+      always = true
+```
+
+```
+error[E0495]: a `before`, `rescue` or `always` runs on each host for itself, and
+only sometimes, so the other hosts could wait for a `once` block that never runs
+```
+
 ## Files and directories {#files}
 
 ### E0211: `local` finds no file {#e0211}
