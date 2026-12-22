@@ -37,7 +37,7 @@ Plan: 2 hosts; 4 to create, 1 to change, 0 to remove, 2 actions.
 | `>` | runs an action a trigger asked for, or a command its guards say will run |
 | `!` | a command that runs every time |
 | `x` | a resource that cannot be planned |
-| `*` | may change, or an action that may run, by what is applied before it ([what a change brings along](#what-a-change-brings-along)) |
+| `*` | may change, or an action that may run, by what is applied before it ([what a change brings along](#what-a-change-brings-along)); or a step of a [`rescue`](#recovery) |
 | `?` | something a run of [part of the program](/reference/command-line/#part-of-a-program) leaves undone that bears on it |
 
 A secret is shown as `(secret)`, never its content. Every script, the facts' among them, runs as
@@ -238,7 +238,8 @@ Every resource is applied in order: probed again, changed, and probed once more 
   of that order: whatever must exist before a resource to create it is removed after it, so a user
   goes before its groups, a file before its directory, a service is stopped before its package
   goes.
-- **Failures.** A resource that fails skips only what depends on it. A resource after it that the
+- **Failures.** A resource that fails skips only what depends on it; what else is to happen then is
+  a [`rescue`](#recovery)'s to say. A resource after it that the
   plan left waiting for something it may supply (a program, a service, a file, a repository's
   package) is still tried, and if that is still missing, its failure names the cause:
   ``ufw is not installed, and `package ufw` failed``. Two things need every resource before them to
@@ -310,6 +311,155 @@ configuration declared after its service:
 triggers:
   file /etc/app.conf -> service app reload; runs after `file /etc/app.conf`
 ```
+
+### Recovery
+
+A `try` block holds resources whose failure needs an answer, and the blocks around it say what that
+answer is. Here a deploy that does not pass its health check puts the previous release back:
+
+```fettle
+role app(version: string)
+  val link = "/srv/app/current"
+  // Where the link points before the deploy: the release to go back to.
+  val previous = host.file(link).linkTarget
+
+  try
+    val release = symlink link
+      target = "/srv/app/releases/$version"
+    service "app"
+      running = true
+      on release -> restart
+    waitFor "http://127.0.0.1:8000/health"
+      timeout = 10s
+  rescue
+    match previous
+      // The first deploy of all: there is no release to go back to.
+      none ->
+        service "app"
+          running = false
+      earlier ->
+        val back = symlink link
+          target = earlier
+        service "app"
+          running = true
+          on back -> restart
+```
+
+The four blocks stand in this order, each written once, `try` with at least one of the others:
+
+| Block | Runs |
+|---|---|
+| `before` | just ahead of the first resource of `try` that has something to do |
+| `try` | its resources, planned and applied like any others |
+| `rescue` | after the last resource of `try`, when one of them, or an action on one, has failed |
+| `always` | after that, whenever the block began or something in it failed |
+
+Where nothing in `try` has anything to do, none of the other blocks runs. A maintenance mode
+therefore needs no guard of its own:
+
+```fettle
+before
+  command "maintenance on"
+    run = cmd"/srv/app/bin/app down"
+try
+  command "migrate"
+    run = cmd"/srv/app/bin/app migrate"
+    onlyIf = cmd"/srv/app/bin/app migrate --pending"
+always
+  command "maintenance off"
+    run = cmd"/srv/app/bin/app up"
+```
+
+`before`, `rescue` and `always` are steps taken around the resources of `try`, not part of what the
+host is declared to be:
+
+- They hold resources of any kind, with an order and triggers of their own, probed when the block
+  runs. They may declare again, with other fields, what `try` declares, as the rescue above does.
+- A `command` in them needs no guard and no `always = true`, as the block says when it runs.
+- They read values bound before the block, not those bound in `try`. Every value is computed before
+  anything is applied, so `host.file(…)` above reads the link as it was before the deploy.
+- Their `on` and `after` name only resources of the same block (E0493), and they hold no `reboot`
+  and no `try` (E0494). A `try` may stand inside another's `try`; the inner one ends first, and its
+  failure is the outer one's too.
+
+The plan shows each step at its place, `>` for one that will run and `*` for one that may, and counts
+them apart from the changes:
+
+```
+web1 (debian 12, arm64)
+  ~ symlink /srv/app/current                        target /srv/app/releases/v1 
+-> /srv/app/releases/v2
+  > service app                                     restart (symlink /srv/app/cu
+rrent)
+  * symlink /srv/app/current                        only if the `try` at deploy.
+fettle:6 fails
+  * service app                                     only if the `try` at deploy.
+fettle:6 fails
+
+Plan: 1 host; 0 to create, 1 to change, 0 to remove, 1 action. 2 steps around a
+`try`, 2 only if it fails.
+```
+
+The health check has no line here, as the release that runs now passes it; the apply probes it again
+after the restart. The steps of a block are named, not probed, since what they find depends on what
+`try` did.
+
+**A rescued host has still failed.** Unlike Ansible's `rescue`, fettle's does not clear the failure:
+the apply reports it, says what the rescue changed and exits 1, because the host is not as the
+program declares it. The next plan shows what `try` still has to do. Where `v2` has no health page, the
+apply of the program above ends:
+
+```
+web1  changed symlink /srv/app/current
+web1  changed service app: restart
+web1  failed  waitFor http://127.0.0.1:8000/health
+web1  rescue  the `try` at deploy.fettle:6: `waitFor http://127.0.0.1:8000/healt
+h` failed
+web1  changed symlink /srv/app/current
+web1  changed service app: restart
+web1  [5/5]  changed 4, failed 1
+web1: done in 10 s. 4 changed, 1 failed, 0 unreachable.
+
+failed: web1 waitFor http://127.0.0.1:8000/health (deploy.fettle:12:5): it did n
+ot hold within 10s: status 404
+
+rescued: web1 the `try` at deploy.fettle:6: 2 changed
+```
+
+What depends on the failed resource is skipped, as after any failure, and the rest of the host goes
+on. A failure that stops the host, such as a `waitFor` that never holds, still stops it, but the
+`rescue` and `always` of the block run first. Where `before` fails, `try` is skipped, and `rescue` and
+`always` run. [`retries`](#waitfor-retries-and-delay) are all spent before a rescue starts.
+
+**`always` is owed until it has run.** Before the block's first step, its `always` is written to the
+host's pending record, and it is cleared once it has run without a failure. An apply that is killed,
+loses the host or runs past `--host-timeout` leaves it there; the next plan shows it as `pending from
+an earlier run` and exits 2, and the next apply runs it, whether or not `try` has anything left to do.
+Ctrl-C ends fettle at once, so it too runs no `rescue` and leaves `always` owed. After a dropped
+connection or a change that ran past its `timeout`, fettle connects again, once, before it runs
+`rescue` or `always`. A `rescue` is never owed: the next apply works on `try` itself.
+
+[`--only` and `--skip`](/reference/command-line/#part-of-a-program) choose among the resources of
+`try`, and the other blocks follow. A run that leaves out all of them leaves an owed `always` owed,
+and its plan says so on a `?` line.
+
+### Failures that are allowed
+
+`mayFail = true` on a resource reports its failure without failing the host:
+
+```fettle
+command "warm the cache"
+  run = cmd"/srv/app/bin/warm"
+  always = true
+  mayFail = true
+```
+
+The failure is printed in full, headed ``failed, as `mayFail` allows``, and counted as `allowed to
+fail`. It leaves the exit status alone, skips nothing that depends on the resource, starts no
+`rescue`, and stops nothing, under `--stop-on-failure` too. Actions the resource triggers do not run,
+as its change did not happen, and stay pending. A resource that cannot be planned is an error with
+`mayFail` or without it. A `directory` hands its `mayFail` to the entries its `source`, `recurse`
+and `purge` manage.
 
 ### One apply at a time
 
@@ -421,8 +571,9 @@ refuses them (exit status 2).
 | `sefcontext` | the expression of the paths (`/srv/web(/.*)?`) | `type` (needed unless `present = false`), `restore` (the path labelled again; the expression's root unless given), `present` | `semanage fcontext` and `restorecon` |
 
 Every kind also takes `timeout` (`10m`), `retries` (`0`) and `delay` (`5s`); see
-[waitFor, retries and delay](#waitfor-retries-and-delay); and `unless` and `onlyIf`; see
-[guards on every resource](#guards-on-every-resource).
+[waitFor, retries and delay](#waitfor-retries-and-delay); `unless` and `onlyIf`; see
+[guards on every resource](#guards-on-every-resource); and `mayFail` (`false`); see
+[failures that are allowed](#failures-that-are-allowed).
 
 ### Guards on every resource
 
