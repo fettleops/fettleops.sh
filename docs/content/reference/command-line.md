@@ -109,7 +109,7 @@ server {
 - The `@params` line and a directive line take comments as a `.fettle` line does, a block comment
   closing on its line (outside brackets). The text's own comment is `@/* … */`, which runs over
   lines, nests, and writes nothing: a line holding only comments writes no line, and one never
-  closed is E0117. `@@/*` writes `@/*`, and `//` and a `/*` without the `@` are written as they
+  closed is [E0117](errors.md#e0117). `@@/*` writes `@/*`, and `//` and a `/*` without the `@` are written as they
   stand.
 - `check` checks a template against its parameters and reports each mistake, a misplaced `@else` or
   an unclosed block too, at the template's line. `fmt` never touches a template.
@@ -157,7 +157,7 @@ server {
 }
 ```
 
-A template that renders itself, directly or through other templates or functions, is E0345, which
+A template that renders itself, directly or through other templates or functions, is [E0345](errors.md#e0345), which
 names the templates in the cycle. Jinja's inheritance (`extends` and `block`) has no counterpart: a
 common skeleton is a template that renders the fragments that differ, or each page renders the
 shared head and foot.
@@ -248,8 +248,8 @@ hides the built-in one.
 | `comment("<!--", "-->")` | `<!--`, then each line indented two spaces, then `-->` | XML, HTML |
 
 A blank line becomes the marker alone (empty inside a block), so no line ends in a space; a line
-end ending the text ends the comment, and empty text writes nothing. An empty marker is E0470, and
-text holding the end marker, which would close the comment early, is E0471, both at `check` when
+end ending the text ends the comment, and empty text writes nothing. An empty marker is [E0470](errors.md#e0470), and
+text holding the end marker, which would close the comment early, is [E0471](errors.md#e0471), both at `check` when
 they are literals. `comment` works on any string, not only `managed`:
 `"Generated from the inventory".comment("//")`.
 

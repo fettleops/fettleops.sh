@@ -144,5 +144,6 @@ takes them as they are; this site highlights its examples with them.
 
 ## Next
 
-The [command line](/reference/command-line/) lists every command. [Plan and
+[How fettle works](../how-fettle-works/_index.md) explains what happens in a plan and an apply, and
+the [security model](../security-model/_index.md) what fettle does with your access. The [command line](/reference/command-line/) lists every command. [Plan and
 apply](/reference/plan-and-apply/) has the resource kinds and how a run orders and applies them.

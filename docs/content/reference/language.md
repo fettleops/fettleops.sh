@@ -17,7 +17,7 @@ Strings interpolate as Scala's do, in `"…"`, `"""…"""`, `sh"…"`, `cmd"…"
 - `${expr}` interpolates any expression: `"${site.domain}"`, `"${x}y"`.
 - `$$` writes a `$`.
 
-Any other `$` — `$1`, `$?`, `$(`, a `$` at the end — is E0118, whose help suggests `$$`, so a
+Any other `$` — `$1`, `$?`, `$(`, a `$` at the end — is [E0118](errors.md#e0118), whose help suggests `$$`, so a
 shell's or nginx's `$` written by habit is caught rather than lost. `\$` is no escape. `fettle fmt`
 writes `${name}` as `$name` wherever no name character follows it.
 
@@ -31,8 +31,8 @@ A regex, `re"…"`, is the exception: there any other `$` is the regex's end anc
 is the regex's own (see [regular expressions](/reference/functions/#regular-expressions)).
 
 In a command, `sh"…"` or `cmd"…"`, a list interpolated as a word of its own, outside any quotes,
-gives each element a word, quoted as one interpolation is; anywhere else a list is E0287 (see
-[command](/reference/plan-and-apply/#command)). In a plain string a list is E0203: write
+gives each element a word, quoted as one interpolation is; anywhere else a list is [E0287](errors.md#e0287) (see
+[command](/reference/plan-and-apply/#command)). In a plain string a list is [E0203](errors.md#e0203): write
 `${xs.mkString(" ")}`.
 
 ### Paths and strings
@@ -78,7 +78,7 @@ In both, a backslash ending a line is the shell's line continuation, so a comman
 shell script reads the same. `sh"""…"""` passes it to the shell as written; `cmd"""…"""`, which
 runs no shell, does what the shell would, taking out the backslash and the line end so the line
 meets the next. A backslash ending the last line, before the closing quotes, has no line to
-continue onto and is E0112, as is one ending a line of any other text.
+continue onto and is [E0112](errors.md#e0112), as is one ending a line of any other text.
 
 ```fettle
 run = sh"""
@@ -97,10 +97,10 @@ Comments are `//` to the end of the line and `/* … */`, which runs over lines 
 (`/* a /* b */ c */` is one comment), so a region holding a block comment can be commented out. A
 block comment is white space: a line's indentation is the blanks before it, a line of only comments
 counts for nothing, and code after a `*/` carries on the line the comment began. One never closed
-is E0115; a `*/` outside one is E0116.
+is [E0115](errors.md#e0115); a `*/` outside one is [E0116](errors.md#e0116).
 
 A path or a glob that holds `/*`, such as `/api/*`, opens a comment inside a block comment, which
-then needs a `*/` of its own; E0115 points at it. In a `//` comment the same path is text:
+then needs a `*/` of its own; [E0115](errors.md#e0115) points at it. In a `//` comment the same path is text:
 
 ```fettle
 // Requests under /api/* go to the application.
@@ -112,14 +112,14 @@ val upstream = "127.0.0.1:3000"
 A list type is written `[T]` and a map type `{K: V}`, as their literals are (`["a"]`,
 `{ "a": 1 }`): `[string]`, `[[string]]`, `{string: [int]}`. A `?` after either makes it optional
 (`[string]?`), and one inside makes its elements optional (`[string?]`). `List[T]` and `Map[K, V]`
-are not types: each is E0159, whose help writes the type in the form it takes. Sets and hosts keep
+are not types: each is [E0159](errors.md#e0159), whose help writes the type in the form it takes. Sets and hosts keep
 their brackets (`Set[string]`, `Host[WebVars]`), and messages write types the same way.
 
 A list's element is read as a map's value is, with `get`, which gives an
 [optional value](#optional-values): `xs.get(0)` is the first, `xs.get(-1)` the last, and either is
 `none` on an empty list, as `xs.get(i)` is wherever `i` is past either end. So reading an element
 can never stop a plan, and `orElse` or `match` says what an empty list means. There is no `xs[0]`,
-which is E0600 with help writing it as `get`, and no `first` or `last`. `+` joins two lists, the
+which is [E0600](errors.md#e0600) with help writing it as `get`, and no `first` or `last`. `+` joins two lists, the
 left one's elements first:
 
 ```fettle
@@ -151,7 +151,7 @@ role app(env: {string: string}, backends: [(string, int)], weights: [int])
 ```
 
 One parameter is always the element whole, a tuple too: `(k, v) -> …` takes a pair apart and
-`p -> …` is the pair. Parameters that do not fit the element are E0203, as a `for` pattern is
+`p -> …` is the pair. Parameters that do not fit the element are [E0203](errors.md#e0203), as a `for` pattern is
 (`a pattern of 3 values cannot match a `(string, int)``). A parameter is a name, `_` or a tuple of
 them: it cannot test the element, as every element is given to it; `filter` or `match` does that.
 
@@ -174,13 +174,13 @@ role base()
 ```
 
 The value must be one the type accepts, by the rule a function's result follows: a value of
-another type is E0203 (``extraPackages` is a `[string]`, but this is a `[int]``). A list given where
+another type is [E0203](errors.md#e0203) (``extraPackages` is a `[string]`, but this is a `[int]``). A list given where
 a `Set[T]` is written becomes that set.
 
 Inside an expression, `(e: T)` writes `e`'s type the same way, where nothing else gives one:
 `([]: [int]).sum()`, `(none: string?)`, `({ "debug": false }: json)`. The parentheses are part of
 it, so it never reads as a map literal's `key: value`, and `(x)`, `(a, b)` and `(k, v) -> …` keep
-their meaning. A type that does not accept the value is E0380, naming both
+their meaning. A type that does not accept the value is [E0380](errors.md#e0380), naming both
 (`a `string` cannot be given the type `int``).
 
 A tuple's type is written as its value is, its elements' types in parentheses: `(string, int)`.
@@ -203,7 +203,7 @@ role proxy()
     content = upstreams(backends) + "admin $adminHost:$adminPort;\n"
 ```
 
-A tuple of a different number of elements, or with an element of another type, is E0203
+A tuple of a different number of elements, or with an element of another type, is [E0203](errors.md#e0203)
 (``backends` is a `[(string, int)]`, but this is a `[(string, string)]``). `(T)` is just `T` in
 parentheses, as `(x)` is just `x`; a tuple of one is `(T,)`, as its value is `(x,)`.
 
@@ -248,17 +248,17 @@ role docker()
 A literal is a `json` where one is expected — a `json` or `{string: json}` parameter, a record's
 field, a function's result — and there each item of a list literal and each value of a map literal
 may be of its own type, as may the branches of an `if` and the arms of a `match`. Elsewhere a
-literal is typed as it always is, so `{ "a": "x", "b": true }` given to no `json` is E0203.
+literal is typed as it always is, so `{ "a": "x", "b": true }` given to no `json` is [E0203](errors.md#e0203).
 
 A value converts to a `json` where one is wanted when it is a `string`, `int`, `bool`, `path` (its
 text) or `none`, an optional one (`none` is `null`), or a list of them or a map of them by `string`
-keys. Anything else is E0203: a `mode`, `duration`, `size` or `version` (write it as a string,
-`"30s"`), a record, a set, a tuple, a map by `int` keys, a `Command`. A `secret` is E0210 at any
+keys. Anything else is [E0203](errors.md#e0203): a `mode`, `duration`, `size` or `version` (write it as a string,
+`"30s"`), a record, a set, a tuple, a map by `int` keys, a `Command`. A `secret` is [E0210](errors.md#e0210) at any
 depth, as a `json` is written as plain text: give it to a field that takes a secret.
 
 A `json` is passed on, compared with `==` and `!=` (to another `json` or to any value that
 converts), and written by `toJson`, `toPrettyJson` and `toYaml`; `toToml` and `toIni` write one that
-is a table, and stop the plan (E0272) on one that is not. It is not interpolated (E0203; write
+is a table, and stop the plan ([E0272](errors.md#e0272)) on one that is not. It is not interpolated ([E0203](errors.md#e0203); write
 `${x.toJson()}`), not ordered, and not read into: it has no `get`. A map is written in its own
 order, the order its literal is written in, so the same program writes the same text and a replan
 shows no change.
@@ -269,7 +269,7 @@ A custom kind's parameter may name another resource by its title: its type is `r
 alone, in a list or optional (`ref network`, `[ref network]`, `ref network?`). The value is a
 `string`, the title, and the resource is ordered after the one it names. See
 [parameters that name another resource](/reference/custom-kinds/#parameters-that-name-another-resource).
-`ref` is a type only there (E0336).
+`ref` is a type only there ([E0336](errors.md#e0336)).
 
 ## Values over lines
 
@@ -326,9 +326,9 @@ confPath(site: Site) -> string =
 ```
 
 The block holds `val`s and then one value, and nothing else. A `val` nothing reads is the warning
-W0216, and one that takes a name already in use is E0246, as in a role.
+[W0216](errors.md#w0216), and one that takes a name already in use is [E0246](errors.md#e0246), as in a role.
 
-A line ending at `=` or at an arm's `->` with no value under it is E0150. `fettle fmt` puts
+A line ending at `=` or at an arm's `->` with no value under it is [E0150](errors.md#e0150). `fettle fmt` puts
 a value back after its `=` or `->` where it fits, and lays out in these forms an `if` that does not
 fit (a branch goes in a block where it does not fit on its line or holds `"""…"""` text over lines),
 a call chain that does not, one call a line, and a function's body or an arm's value that does not
@@ -349,7 +349,7 @@ private sslLines(modern: bool, stapling: bool) -> [string] = [
 A `T?` is a `T` or `none`. Besides `x.orElse(d)`, an optional value is taken apart with `match`.
 After a `none` arm, a binding arm binds the present value, a `T` rather than the `T?`; `Some(x)`
 matches a present value in any position. A `match` on a `T?` covers `none` and the present values,
-or `fettle check` says which it misses (E0204):
+or `fettle check` says which it misses ([E0204](errors.md#e0204)):
 
 ```fettle
 run = match site.email
@@ -357,12 +357,12 @@ run = match site.email
   email -> cmd("certbot", "renew", "--email", email)
 ```
 
-`Some(x)` on a value that is never `none` is E0290, and no variant may be named `Some` (E0291).
+`Some(x)` on a value that is never `none` is [E0290](errors.md#e0290), and no variant may be named `Some` ([E0291](errors.md#e0291)).
 
 The branches of an `if` and the arms of a `match` give one type, in whatever order they come. An
 empty list or map takes the type of a list or map beside it; `none` beside a `string` makes a
 `string?`; a `path` beside a `string` makes a `string`; and an arm that is a `fail(…)` gives no
-value, so the others give the type. Two types neither of which stands for the other are E0203:
+value, so the others give the type. Two types neither of which stands for the other are [E0203](errors.md#e0203):
 
 ```fettle
 role app(envFile: string?)
@@ -380,7 +380,7 @@ The `.fettle` files of a directory are one module, which a `module` line at the 
 (`module firewall`), and another module's declarations are imported by name:
 `import postgres.{Config, server}`. `private` before a role, a kind, a function, a type or a
 top-level `val` keeps it inside its module: every file of the module uses it, and an import of it
-from anywhere else is E0232. A package's helpers are written so, and are not part of what it
+from anywhere else is [E0232](errors.md#e0232). A package's helpers are written so, and are not part of what it
 offers:
 
 ```fettle
@@ -397,10 +397,10 @@ role appProfile(name: string, port: int)
 ```
 
 `private` before `data` keeps a type inside its module the same way: its own files build it and
-match its variants, an import of it is E0232, and its variants are not found by name elsewhere. A
+match its variants, an import of it is [E0232](errors.md#e0232), and its variants are not found by name elsewhere. A
 declaration that is not private may not show a private type, since its users could not name it: a
 function's parameter or result, a role's or a kind's parameter, a public type's field or a public
-`val` whose type holds one, `[Mode]` and `Mode?` too, is E0334, whose help says to make the
+`val` whose type holds one, `[Mode]` and `Mode?` too, is [E0334](errors.md#e0334), whose help says to make the
 declaration private as well or the type public:
 
 ```fettle
@@ -428,7 +428,7 @@ role proxy(name: string)
 `x is pattern` is true where the pattern matches `x`: `host.distro is Debian(_)`,
 `host.init is Systemd`, `site.email is none`, `port is 80 | 443`. It binds more tightly than `==`,
 `&&` and `||`, so `host.distro is Ubuntu(_) && host.arch is Amd64` needs no parentheses. Its pattern
-binds no names (E0238): write `_` for a part it does not test, or use `match` to take a value out.
+binds no names ([E0238](errors.md#e0238)): write `_` for a part it does not test, or use `match` to take a value out.
 
 ## assert
 
@@ -440,9 +440,9 @@ assert host.memory >= 1GiB
 ```
 
 It stands on a line of its own wherever a resource or a `val` may in a role, inside `if`, `for`,
-`as` and `match` blocks too, but not in a resource's block (E0234) or at the top of a module. When
+`as` and `match` blocks too, but not in a resource's block ([E0234](errors.md#e0234)) or at the top of a module. When
 the host is planned and its condition is false, that host's plan stops with the message, exactly as
-`fail` stops it: E0315 at the `assert`, the host not planned, the other hosts planned, exit status 1.
+`fail` stops it: [E0315](errors.md#e0315) at the `assert`, the host not planned, the other hosts planned, exit status 1.
 Without `else` the message is `assertion failed: ` followed by the condition as `fettle fmt` writes
 it.
 
@@ -475,4 +475,4 @@ role monitoring(agent: string?)
 ```
 
 Only an arm may be empty. An `if` needs no `else`, and an `if`, `for`, `as` or role with nothing
-under it is E0150.
+under it is [E0150](errors.md#e0150).

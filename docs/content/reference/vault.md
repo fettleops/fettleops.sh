@@ -81,8 +81,10 @@ fettle vault create|edit|view|encrypt|decrypt|rekey [<vault options>] <file>
 - `create` and `edit` open the plaintext in `$VISUAL` or `$EDITOR` (else `vi`) inside a fresh `0700`
   directory, seal it again with a new salt and nonce, and remove the plaintext. Text that does not
   read is offered for editing again, never saved.
-- `view` prints the plaintext; `encrypt` and `decrypt` seal or open a file in place; `rekey` seals it
-  under a new passphrase, from `--new-vault-password-file` or typed twice.
+- `view` prints the plaintext: with control characters shown as escapes at a terminal, and exactly
+  as it is to a file or a pipe.
+- `encrypt` seals a file in place, and `decrypt` opens one in place, readable only by you (0600).
+- `rekey` seals a vault under a new passphrase, from `--new-vault-password-file` or typed twice.
 
 ## The passphrase
 

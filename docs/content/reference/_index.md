@@ -20,6 +20,7 @@ weight: 20
   lines, optional values, patterns and `assert`.
 - [Packages](/reference/packages/) — roles and kinds from other repositories, and the `get`,
   `update` and `vendor` commands.
+- [Error codes](/reference/errors/) — what each `E0…` code means and how to put it right.
 
 The language is specified in full in fettle's
 [design document](https://github.com/fettleops/fettle/blob/dev/docs/design.md).
