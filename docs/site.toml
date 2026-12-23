@@ -19,6 +19,9 @@ theme = "juicerdocs"
 # The page <h1> comes from the frontmatter title; markdown headings start at h2.
 headingShift = 0
 
+# Heading ids are GitHub's: "A path's directory" is `#a-paths-directory`, on the site and on GitHub.
+slugStyle = "github"
+
 # GitHub Pages serves the on-disk layout literally, so the URL space must match the file tree.
 htmlDir = ""
 
