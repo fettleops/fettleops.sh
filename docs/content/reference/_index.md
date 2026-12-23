@@ -2,6 +2,7 @@
 title: Reference
 summary: fettle by subject, for looking things up.
 weight: 20
+icon: book
 ---
 
 Each page covers one subject, for looking things up. If you have a message rather than a subject, start

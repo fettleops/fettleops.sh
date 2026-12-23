@@ -2,6 +2,7 @@
 title: Getting started
 summary: Install fettle, write a program for one host, check it, plan it, apply it.
 weight: 10
+icon: rocket
 ---
 
 ## Install

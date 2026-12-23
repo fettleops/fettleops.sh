@@ -2,6 +2,7 @@
 title: Troubleshooting
 summary: What fettle prints when a host, a plan or an apply goes wrong, why, and what to do about it.
 weight: 30
+icon: help
 ---
 
 Find the message you see below. Names, addresses and paths in the messages are examples, `…` stands
