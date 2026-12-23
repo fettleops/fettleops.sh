@@ -100,8 +100,9 @@ file does not list, fettle asks for Ed25519, then ECDSA, then RSA, so `fettle tr
 The SSH agent is tried first (unless `IdentitiesOnly yes`), then the inventory's `key`, then the
 configuration's `IdentityFile`s (else `~/.ssh/id_ed25519`, `id_ecdsa`, `id_rsa`). A key under a
 passphrase is tried again with `FETTLE_SSH_PASSPHRASE`, or one typed at the terminal. Then
-`password`. Through a `ProxyJump` the login is the configuration's own: the agent, then key files
-without a passphrase.
+`password`. If the inventory's `key` cannot be used, that is the error reported, and it says whether
+no passphrase, an empty one or a wrong one was given. Through a `ProxyJump` the login is the
+configuration's own: the agent, then key files without a passphrase.
 
 ## Running as root: become
 
