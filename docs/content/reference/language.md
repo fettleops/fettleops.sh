@@ -1,5 +1,5 @@
 ---
-title: The language
+title: Language
 summary: Strings and interpolation, paths and strings, comments, lists and maps, functions as arguments, writing a value's type, JSON values, values over lines, optional values, naming a block's resources, modules and private, patterns and assert.
 weight: 55
 ---

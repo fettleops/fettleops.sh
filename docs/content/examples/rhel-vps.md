@@ -39,6 +39,7 @@ templates) are not repeated here.
 The program has one host, `web1` at `203.0.113.10`, serving `app.example.com`. To run it
 against a machine of your own:
 
+[= steps =]
 1. Copy `examples/rhel-vps` somewhere of your own, and work in that directory.
 2. In `inventory.fettle`, change the `host` line's address and the host's `domain` (a DNS name
    whose A record points at the machine: Let's Encrypt issues the certificate for it).
@@ -82,29 +83,33 @@ against a machine of your own:
    `plan` and `apply` ask for the vault's passphrase (or take `--vault-password-file`). `check`
    reads no machine: it type-checks every file and template, so a typo in a role or a template
    fails here, not halfway through a run.
+[= /steps =]
 
 The login user may run sudo without a password on each of these cloud images; that is all fettle
 needs.
 
 ## The files
 
-```
-inventory.fettle            the machines, their variables and their roles
-kinds/firewalld.fettle      firewalldService
-kinds/selinux.fettle        seBoolean
-kinds/postgres.fettle       pgRole, pgDatabase
-roles/base.fettle           baseSystem: name, clock, swap, EPEL, packages,
-                            updates
-roles/admin.fettle          operator, sshHardening
-roles/firewall.fettle       firewall: firewalld and fail2ban
-roles/postgres.fettle       postgresServer, database
-roles/app.fettle            appServer: the Python app under systemd
-roles/web.fettle            nginxSite: nginx, SELinux and Let's Encrypt
-roles/*.tmpl                seven templates of config files
-files/hello.py              the app
-files/admin.pub             the operator's public SSH key
-secrets.vault               the database password, encrypted
-```
+[= filetree =]
+rhel-vps/
+├── inventory.fettle          the machines, their variables and their roles
+├── kinds/
+│   ├── firewalld.fettle      firewalldService
+│   ├── selinux.fettle        seBoolean
+│   └── postgres.fettle       pgRole, pgDatabase
+├── roles/
+│   ├── base.fettle           baseSystem: name, clock, swap, EPEL, packages, updates
+│   ├── admin.fettle          operator, sshHardening
+│   ├── firewall.fettle       firewall: firewalld and fail2ban
+│   ├── postgres.fettle       postgresServer, database
+│   ├── app.fettle            appServer: the Python app under systemd
+│   ├── web.fettle            nginxSite: nginx, SELinux and Let's Encrypt
+│   └── *.tmpl                seven templates of config files
+├── files/
+│   ├── hello.py              the app
+│   └── admin.pub             the operator's public SSH key
+└── secrets.vault             the database password, encrypted
+[= /filetree =]
 
 The seven templates and the app are the Ubuntu example's, byte for byte (fettle's tests hold them
 to that), and are quoted and explained on [its page](/examples/ubuntu-vps/):
@@ -1058,6 +1063,11 @@ role nginxSite(site: Site)
 
 ## Applying it to a real machine
 
+[= warning =]
+The program allows only SSH keys for the accounts it names, and turns the firewall on. Keep your
+session open, or the provider's console at hand, until you have logged in again as `deploy`.
+[= /warning =]
+
 The output below was recorded on a fresh Fedora 44 VPS, with the host name and the domain
 replaced by `web1` and `app.example.com`. Output lines wider than 80 columns are shown wrapped at
 column 80, as a terminal wraps them.
@@ -1075,6 +1085,20 @@ until it is in. And Fedora's image has no firewalld: `firewall-cmd` cannot answe
 firewalld service, the two to be shut included, shows as to change until the package is
 installed and the service runs.
 
+```
+web1 (fedora 44, amd64)
+  + file /etc/cloud/cloud.cfg.d/99-fettle-hostname.cfg  1 line
+  ~ lineInFile /etc/hosts "127.0.1.1 web1"          1 line added
+      @@ -9,0 +10 @@
+      +127.0.1.1 web1
+  ~ hostname web1                                   localhost.localdomain -> web
+1
+  …
+
+Plan: 1 host; 38 to create, 21 to change, 0 to remove, 11 actions.
+```
+
+[= collapse "The whole plan" =]
 ```
 web1 (fedora 44, amd64)
   + file /etc/cloud/cloud.cfg.d/99-fettle-hostname.cfg  1 line
@@ -1193,6 +1217,7 @@ ommand certbot-app.example.com` (16 earlier resources))
 
 Plan: 1 host; 38 to create, 21 to change, 0 to remove, 11 actions.
 ```
+[= /collapse =]
 
 ### Applying it
 
@@ -1204,6 +1229,18 @@ Fedora's zone does not open (it opens `mdns`, which was shut), and the directory
 `/var/lib/pgsql/backups`, which the `postgresql-server` package ships with the mode and owner the
 program asks for.
 
+```
+web1  changed file /etc/cloud/cloud.cfg.d/99-fettle-hostname.cfg
+web1  changed lineInFile /etc/hosts "127.0.1.1 web1"
+web1  changed hostname web1
+web1  changed timezone America/Montreal
+web1  changed package cronie
+  …
+web1  [70/70]  changed 67
+web1: done in 204 s. 67 changed, 0 failed, 0 unreachable.
+```
+
+[= collapse "The whole apply" =]
 ```
 web1  changed file /etc/cloud/cloud.cfg.d/99-fettle-hostname.cfg
 web1  changed lineInFile /etc/hosts "127.0.1.1 web1"
@@ -1276,6 +1313,7 @@ web1  changed service nginx: reload
 web1  [70/70]  changed 67
 web1: done in 204 s. 67 changed, 0 failed, 0 unreachable.
 ```
+[= /collapse =]
 
 ### The second plan
 
@@ -1336,10 +1374,10 @@ Run: 1 host; 1 succeeded, 0 failed, 0 unreachable.
 
 ## Tested on
 
-Fedora 44, a fresh install on a VPS: the run recorded above, with fettle at commit 40b858d. It
-changed 67 of 70 resources, none failed, and the second plan found no drift. Rocky Linux 10, an
-earlier run of this example: 49 resources changed, none failed, no drift on a second plan, the
-site served over HTTPS with SELinux enforcing.
+| Distribution | Machine | Result |
+|---|---|---|
+| Fedora 44 | a new VPS, the run recorded above, with fettle at commit 40b858d | 67 of 70 resources changed, none failed; no changes on a second plan |
+| Rocky Linux 10 | an earlier run of this example | 49 resources changed, none failed; no changes on a second plan; the site served over HTTPS with SELinux enforcing |
 
 Written for RHEL 9 and 10, Rocky Linux and AlmaLinux 9 and 10, and Fedora 41 and later. fettle's
 own tests evaluate it for RHEL 9 and 10 and Fedora 41 and 44, and check every difference between

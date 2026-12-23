@@ -2,6 +2,7 @@
 title: How fettle works
 summary: What a program is, how it becomes a plan, what an apply does on each host, and what is left behind when a run fails or is cut off.
 weight: 14
+icon: lightbulb
 ---
 
 fettle runs on your machine. It reads a program that says how your hosts should be, asks each host
@@ -196,5 +197,6 @@ recorded.
 ## Where to go next
 
 The [security model](../security-model/_index.md) covers accounts, secrets and trust.
+[Troubleshooting](../troubleshooting/_index.md) goes from a message to its cause and fix.
 [Plan and apply](../reference/plan-and-apply.md) has every rule behind this page, and
 [the language](../reference/language.md) has the syntax.
