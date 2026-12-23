@@ -219,6 +219,7 @@ caught before any host is reached ([templates](/reference/command-line/#template
 | `tags:` on one task | `--only 'file /etc/hosts'` names one resource; to rerun several together, put them in a role |
 | `ansible web -m command -a …` | `fettle run web -- …` |
 | `serial`, `max_fail_percentage` | `rollout = Batches(size = …, maxFailures = …)` and `--max-failures`, a count of hosts rather than a percentage |
+| `run_once: true` | a `once` block around the resources: one host does them, once for the whole run and not once for each batch, and the others wait ([once for the whole run](/reference/plan-and-apply/#once-for-the-whole-run)) |
 | `apt: upgrade=yes` (or `safe`), `dnf: name='*' state=latest` | `upgrade "safe"` ([upgrade](/reference/plan-and-apply/#upgrade)) |
 | `apt: upgrade=dist` (or `full`) | `upgrade "full"` |
 | `community.general.zypper: name=nginx state=present` | `package "nginx"`; `disable_recommends` and `auto_agree_with_licenses` are how it always installs, and `oldpackage` follows from an older `version` |
