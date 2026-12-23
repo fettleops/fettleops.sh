@@ -161,7 +161,7 @@ hosts go on.
 fettle makes a path and nothing above it, and nothing earlier in the program may make this
 directory. Check the path for a slip. If it is right, declare the directory. If a package makes it,
 declare that `package` before the file. See
-[a path's directory](../reference/plan-and-apply.md#a-path-s-directory).
+[a path's directory](../reference/plan-and-apply.md#a-paths-directory).
 
 ### `there is no package … in the host's repositories` {#no-package}
 
