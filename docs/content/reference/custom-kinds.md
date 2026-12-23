@@ -176,7 +176,7 @@ A kind whose `apply` makes directories may say which with a fifth part, `makes`,
 parameters (`makes = [dir]`, `makes = ["/etc/$name"]`). A path the program creates in a missing
 directory may then be left to a resource of the kind that comes before it, when an entry of its
 `makes` is that directory or one below it (`mkdir -p` makes every directory on the way); see
-[a path's directory](/reference/plan-and-apply/#a-path-s-directory). A kind without `makes` is never
+[a path's directory](/reference/plan-and-apply/#a-paths-directory). A kind without `makes` is never
 taken to make a directory.
 
 ### A service the probe needs
