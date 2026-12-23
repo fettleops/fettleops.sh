@@ -2,6 +2,7 @@
 title: Coming from Ansible
 summary: One playbook beside the same program in fettle, and how the terms map.
 weight: 12
+icon: swap
 ---
 
 fettle reaches machines the way Ansible does — over SSH, from your own machine, with nothing
