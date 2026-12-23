@@ -506,6 +506,9 @@ host is declared to be:
 - They hold resources of any kind, with an order and triggers of their own, probed when the block
   runs. They may declare again, with other fields, what `try` declares, as the rescue above does.
 - A `command` in them needs no guard and no `always = true`, as the block says when it runs.
+- `before` may bring what `try` needs, such as the program of a guard. While that program is not on
+  the host, the plan shows the resource with `(… is not installed yet)`, and the apply runs `before`
+  first and then asks the guard, so the block runs even if the guard finds nothing to do.
 - They read values bound before the block, not those bound in `try`. Every value is computed before
   anything is applied, so `host.file(…)` above reads the link as it was before the deploy.
 - Their `on` and `after` name only resources of the same block (E0493), and they hold no `reboot`
