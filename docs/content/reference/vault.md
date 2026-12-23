@@ -78,13 +78,17 @@ project's directory, also when a package asks for it.
 fettle vault create|edit|view|encrypt|decrypt|rekey [<vault options>] <file>
 ```
 
-- `create` and `edit` open the plaintext in `$VISUAL` or `$EDITOR` (else `vi`) inside a fresh `0700`
-  directory, seal it again with a new salt and nonce, and remove the plaintext. Text that does not
-  read is offered for editing again, never saved.
-- `view` prints the plaintext: with control characters shown as escapes at a terminal, and exactly
-  as it is to a file or a pipe.
-- `encrypt` seals a file in place, and `decrypt` opens one in place, readable only by you (0600).
-- `rekey` seals a vault under a new passphrase, from `--new-vault-password-file` or typed twice.
+`create`, `edit`
+: Opens the plaintext in `$VISUAL` or `$EDITOR` (else `vi`) inside a fresh `0700` directory, seals it again with a new salt and nonce, and removes the plaintext. Text that does not read is offered for editing again, never saved.
+
+`view`
+: Prints the plaintext: with control characters shown as escapes at a terminal, and exactly as it is to a file or a pipe.
+
+`encrypt`, `decrypt`
+: Seals a file in place, or opens one in place, readable only by you (0600).
+
+`rekey`
+: Seals a vault under a new passphrase, from `--new-vault-password-file` or typed twice.
 
 ## The passphrase
 
@@ -92,8 +96,19 @@ The passphrase comes from `--vault-password-file <file>`, then `--vault-password
 then the environment variable `FETTLE_VAULT_PASSWORD`; otherwise it is asked for at the terminal,
 without echo.
 
+[= tip =]
+`--vault-password-command` can ask a password manager, so the passphrase is in no file:
+`--vault-password-command "pass show fettle/vault"`.
+[= /tip =]
+
 `fettle check` checks the names a program reads when a passphrase is at hand without asking;
 `fettle graph` always does, asking if it must. `plan` and `apply` read the vault to run.
+
+fettle keeps no copy of the passphrase, and there is no other way into a vault.
+
+[= danger =]
+A vault whose passphrase is lost cannot be opened. Keep the passphrase somewhere other than the project.
+[= /danger =]
 
 ## The format
 

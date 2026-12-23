@@ -52,6 +52,24 @@ role nginx(domain: string)
 nginx is installed, its site's configuration written, and the service kept running; when the
 configuration changes, nginx is reloaded.
 
+`fettle plan web` shows what that means for the host as it is, here a new Debian server:
+
+```
+web1 (debian 12, arm64)
+  + package nginx                                   install (not in the index
+    yet; it is refreshed first)
+  + file /etc/nginx/conf.d/example.com.conf         4 lines (its directory
+    /etc/nginx/conf.d is to be made by `package nginx`)
+  ~ service nginx                                   start, enable (not
+    installed yet)
+  > service nginx                                   reload (file
+    /etc/nginx/conf.d/example.com.conf)
+
+Plan: 1 host; 2 to create, 1 to change, 0 to remove, 1 action.
+```
+
+(the long lines broken here).
+
 ## Three commands
 
 ```sh
@@ -66,13 +84,14 @@ exits 0 when every host already matches and 2 when something would change, so it
 check. `apply` shows the same plan, asks once, and changes only what differs, probing each resource
 again before changing it and once more after, to verify it.
 
-## Where to go
+## Install
 
-[Getting started](/getting-started/) builds fettle and takes one host from a first program to an
-applied plan. [How fettle works](how-fettle-works/_index.md) explains plans, order, triggers and
-failed runs, and the [security model](security-model/_index.md) says what fettle does with root and
-with your secrets. The [reference](/reference/) is split by subject: the command line, reaching a host,
-plan and apply, custom kinds, secrets, the built-in functions, the language and packages. If you know Ansible,
-[coming from Ansible](/coming-from-ansible/) puts one playbook beside the same program in fettle.
+On macOS with Apple silicon:
+
+```sh
+brew install fettleops/tap/fettle
+```
+
+[Getting started](getting-started/_index.md) takes one host from there to an applied plan.
 
 Bugs and questions belong on [GitHub](https://github.com/fettleops/fettle/issues).

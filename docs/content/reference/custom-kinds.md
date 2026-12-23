@@ -234,7 +234,7 @@ its parts say:
 
 A resource declared `present = false` reads `exists` alone: `ok`, `apply` and `show` are not
 worked out for it. After `apply` or `remove`, fettle probes again and fails the resource
-(`did not converge: …`) if it is still not as declared. A removed resource is ordered as a
+(`did not converge: …`) if it is still not as declared, so `apply` must bring about what `ok` tests. A removed resource is ordered as a
 built-in's removal is: after the resources kept, and before a resource it names with `ref`
 when both go.
 
