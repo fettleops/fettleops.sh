@@ -246,7 +246,8 @@ words if it still cannot run, or with ``ufw is not installed, and `package ufw` 
 package did. So `package "ufw"` declared above the resources of a kind that runs
 `ufw` lets one run install it and use it. Write the probe as the program itself
 (`cmd"ufw status"`), not as a pipe, whose status is its last program's and hides a missing first
-one. A `command`'s `unless` and `onlyIf` wait the same way.
+one. A probe that runs a program by its path also waits for the `gitCheckout`, `file` or other
+resource that brings that path. A `command`'s `unless` and `onlyIf` wait the same way.
 
 ## Users and secrets
 

@@ -188,7 +188,7 @@ ts.txt, which `file /srv/app/requirements.txt` changes first
 |---|---|
 | `venv` | its `requirements` file and every file it includes (`-r`, `-c`) |
 | `nodeModules` | its lock file, `package.json`, and an `npm-shrinkwrap.json` that would take over |
-| `command` | its `creates` and `removes` |
+| `command` | its `creates` and `removes`; the paths its `unless` and `onlyIf` name, its `dir`, and the paths in its `environment` |
 | `archive` | its `creates` |
 | `lineInFile`, `blockInFile`, `replaceInFile`, `iniSetting` | the file it edits |
 | `directory` with `recurse` | its tree, where an `archive` unpacks into it |
@@ -1323,6 +1323,9 @@ it on every apply, or a trigger (`on conf -> run`), and `fettle check` refuses o
 (E0222). A triggered command still checks its guards first. A guard whose program is not on the
 host yet, while a `package`, `command` or `archive` before it is still to apply, plans as
 `> command name (pg_isready is not installed yet)` and is run again at apply, once that has run.
+So does a guard whose program is in a `gitCheckout`, a `directory` with a `source` or a `venv` still
+to apply, or is a `file` or `download` itself. An `unless` or `onlyIf` that keeps the command from
+running now, and names a path that a resource before it changes, shows it as `*` may run.
 A `creates` that a resource before the command removes, or a `removes` that one makes, shows the
 command as one that will run, or `*` may run when it has other guards
 ([what a change brings along](#what-a-change-brings-along)).
