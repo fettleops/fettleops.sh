@@ -38,6 +38,9 @@ customCSS = ["site.css"]
 # heading above the headline, and with `icon` unset the topbar falls back to it as the brand.
 logo = "fettle-wordmark.svg"
 
+# Every page except the home page ends with an "Edit this page" link to its source.
+editURL = "https://github.com/fettleops/fettleops.sh/edit/dev/docs/content/"
+
 # Verdigris: teal leads (links, buttons, the active nav bar), emerald is the accent the headline
 # gradient and the wordmark run into. Every brand colour clears WCAG AA as text on its background
 # and under its button text (white in light, #0a0a0a in dark), and as inline-code text on the
