@@ -101,7 +101,7 @@ role exporter()
       enabled = true
 ```
 
-Reading an interface the host does not have stops that host's plan with E0491, which lists those it
+Reading an interface the host does not have stops that host's plan with [E0491](errors.md#e0491), which lists those it
 has. Link-local addresses (`169.254.…`, `fe80:…`) are left out, as they mean nothing without an
 interface, and so are IPv6's temporary and deprecated addresses, which change by themselves. So is
 a `veth…` interface without an address, the host's end of a container's network.
@@ -114,7 +114,7 @@ a `veth…` interface without an address, the host's end of a container's networ
 | `host.mounts` | `{string: HostMount}` | All of them by path, in the order of their paths |
 
 A `HostMount` has `path`, `device` (`/dev/sda1`), `fstype` (`ext4`), `size` and `free`, the space an
-ordinary user can still fill. Reading a mount the host does not have is E0492, which lists those it
+ordinary user can still fill. Reading a mount the host does not have is [E0492](errors.md#e0492), which lists those it
 has; `host.mounts.contains("/data")` asks first.
 
 Only file systems on the host's own disks are there, and whatever is at `/`. Network file systems
@@ -122,7 +122,9 @@ are left out, because asking a server that does not answer for its size would ha
 `tmpfs` and the kernel's own, snap images, and what Docker, containerd, Podman and Kubernetes mount
 for their containers. A mount the account may not look into is left out too.
 
-**`free` changes between runs.** Use it in an `assert` or an `if`, as above. Written into a file, it
+### `free` changes between runs {#free}
+
+Use `free` in an `assert` or an `if`, as above. Written into a file, it
 changes the file at every run, and the plan never comes out clean. `size` is safe there.
 
 ## Packages
@@ -137,7 +139,9 @@ has, so a call costs no round trip. A name matches a package's name whole: no na
 On a host with none of those managers every call is `false`. `fettle facts` prints how many there
 are (`packages  612 installed`), and `--json` writes them.
 
-**It is the host before the apply.** A program is evaluated once, from the facts, before anything
+### Packages are read before the apply
+
+A program is evaluated once, from the facts, before anything
 changes, so a package the same run installs is still `false`. Use it to adapt to what the host
 already has, not to what the program declares:
 
@@ -198,7 +202,9 @@ role sshd()
       replaces = "^#?PasswordAuthentication"
 ```
 
-**The path may be computed**, from a parameter, a fact or another read. fettle evaluates the
+### Computed paths
+
+The path may be computed, from a parameter, a fact or another read. fettle evaluates the
 program, reads every path it asked for in one round trip, and evaluates it again with the reads
 among its facts. A path built from what a read gave costs one round more; a program that still asks
 for new paths after 8 rounds is refused. A program that reads no file costs nothing extra.
@@ -213,25 +219,31 @@ role certs()
       mode = 0o600
 ```
 
-**It runs no command of the program's.** The read is a script fettle writes itself, using `test`,
+### Reads run no command of the program's
+
+The read is a script fettle writes itself, using `test`,
 `readlink`, `stat`, `ls` and a checksum tool, so a plan stays read-only on the host by construction.
 To decide by a command's result, put `unless` or `onlyIf` on the resource
 ([guards](/reference/plan-and-apply/#guards-on-every-resource)).
 
-**It is the host before the apply**, as `hasPackage` is: a file the same run creates still reads as
-missing.
+### Files are read before the apply
 
-**A path the login may not look at stops the host's plan** (E0421), rather than reading as missing,
+The read shows the host before the apply, as `hasPackage` does: a file the same run creates still reads
+as missing.
+
+### Paths the login may not read
+
+A path the login may not look at stops the host's plan ([E0421](errors.md#e0421)), rather than reading as missing,
 which would be a wrong answer. Without `become`, read only what the login may see. A secret cannot be
-the path (E0267, or E0422 where a function hides it), since the path travels on the read's command
+the path ([E0267](errors.md#e0267), or [E0422](errors.md#e0422) where a function hides it), since the path travels on the read's command
 line.
 
 `fettle facts --json` writes the reads under `files`. `fettle graph --facts` refuses a path its
-facts lack (E0420): add it to `files`, or plan against the host.
+facts lack ([E0420](errors.md#e0420)): add it to `files`, or plan against the host.
 
 ## Facts in a file
 
 `fettle facts <host> --json` writes the facts as `fettle graph --facts` reads them, to evaluate a
 program without reaching the host. A file written by an older version may lack facts a newer one
-gathers. It still loads, and only a program that reads a fact it lacks is refused, with E0490: write
+gathers. It still loads, and only a program that reads a fact it lacks is refused, with [E0490](errors.md#e0490): write
 the file again.

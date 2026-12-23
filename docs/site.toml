@@ -19,6 +19,9 @@ theme = "juicerdocs"
 # The page <h1> comes from the frontmatter title; markdown headings start at h2.
 headingShift = 0
 
+# Heading ids are GitHub's: "A path's directory" is `#a-paths-directory`, on the site and on GitHub.
+slugStyle = "github"
+
 # GitHub Pages serves the on-disk layout literally, so the URL space must match the file tree.
 htmlDir = ""
 
@@ -37,6 +40,9 @@ customCSS = ["site.css"]
 # The wordmark: "fettle" set in Iceberg (Cyreal), converted to outlines. It is the hero's big
 # heading above the headline, and with `icon` unset the topbar falls back to it as the brand.
 logo = "fettle-wordmark.svg"
+
+# Every page except the home page ends with an "Edit this page" link to its source.
+editURL = "https://github.com/fettleops/fettleops.sh/edit/dev/docs/content/"
 
 # Verdigris: teal leads (links, buttons, the active nav bar), emerald is the accent the headline
 # gradient and the wordmark run into. Every brand colour clears WCAG AA as text on its background

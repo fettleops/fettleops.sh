@@ -31,7 +31,7 @@ A parameter may share a kind's name, as the built-in `user`'s `group` field shar
 `group`'s: a kind is named only before a resource's title, where no value stands, so
 `kind container(name: string, image: string)` beside `kind image(name: string)` is clear. The same
 holds for a role's parameter and any `val`. Every other top-level name, a role's, a function's, a
-type's or a module's `val`, still cannot be taken (E0246).
+type's or a module's `val`, still cannot be taken ([E0246](errors.md#e0246)).
 
 ### Parameters that identify a resource
 
@@ -124,8 +124,8 @@ A title the host does not declare is no error: the resource may exist outside th
 Docker's own `bridge` network does, and nothing is ordered. Where the named kind has `key`
 parameters and several of its resources share the title, the resource comes after each of them.
 
-`ref` is a type only in a kind's parameter (E0336; elsewhere write `string`), and must name a
-resource kind (E0335). A parameter may still be called `ref`.
+`ref` is a type only in a kind's parameter ([E0336](errors.md#e0336); elsewhere write `string`), and must name a
+resource kind ([E0335](errors.md#e0335)). A parameter may still be called `ref`.
 
 ## The parts
 
@@ -168,15 +168,15 @@ role cleanup()
     present = false
 ```
 
-A kind does not declare `present` itself (E0370: every kind's resource has it). `remove`
-without `exists` is E0371, and `present = false` on a resource of a kind without `remove` is
-E0372.
+A kind does not declare `present` itself ([E0370](errors.md#e0370): every kind's resource has it). `remove`
+without `exists` is [E0371](errors.md#e0371), and `present = false` on a resource of a kind without `remove` is
+[E0372](errors.md#e0372).
 
 A kind whose `apply` makes directories may say which with a fifth part, `makes`, a `[path]` over the
 parameters (`makes = [dir]`, `makes = ["/etc/$name"]`). A path the program creates in a missing
 directory may then be left to a resource of the kind that comes before it, when an entry of its
 `makes` is that directory or one below it (`mkdir -p` makes every directory on the way); see
-[a path's directory](/reference/plan-and-apply/#a-path-s-directory). A kind without `makes` is never
+[a path's directory](/reference/plan-and-apply/#a-paths-directory). A kind without `makes` is never
 taken to make a directory.
 
 ### A service the probe needs
@@ -234,7 +234,7 @@ its parts say:
 
 A resource declared `present = false` reads `exists` alone: `ok`, `apply` and `show` are not
 worked out for it. After `apply` or `remove`, fettle probes again and fails the resource
-(`did not converge: …`) if it is still not as declared. A removed resource is ordered as a
+(`did not converge: …`) if it is still not as declared, so `apply` must bring about what `ok` tests. A removed resource is ordered as a
 built-in's removal is: after the resources kept, and before a resource it names with `ref`
 when both go.
 
@@ -276,24 +276,24 @@ error output of a probe given a secret that cannot run is not shown.
 ## Declaring and importing
 
 A kind is declared in a module and imported like a role (`import kinds.{gitConfig}`), `private`
-keeping it in its module. Its name may not be a built-in kind's (E0276) nor any other declaration's
-in its module (E0230). Two modules may each declare a kind of one name: each use gets its own
+keeping it in its module. Its name may not be a built-in kind's ([E0276](errors.md#e0276)) nor any other declaration's
+in its module ([E0230](errors.md#e0230)). Two modules may each declare a kind of one name: each use gets its own
 module's, and plans and `--only` name them with the module (`a.mark x`, `b.mark x`).
 
 `fettle check` also refuses:
 
 | Code | Mistake |
 |---|---|
-| E0277 | a part missing |
-| E0278 | no such part |
-| E0279 | no title, or one that is not a `string` or a `path` |
-| E0280 | a parameter named `probe` or `timeout` |
-| E0332 | a `key` parameter that is not a `string`, a `path` or an `int` |
-| E0333 | `key` on the title, which identifies a resource already |
-| E0370 | a parameter named `present`, which every kind's resource has |
-| E0371 | `remove` without `exists` |
-| E0372 | `present = false` on a resource of a kind without `remove` |
-| E0395 | `needs` naming something other than a `service` |
+| [E0277](errors.md#e0277) | a part missing |
+| [E0278](errors.md#e0278) | no such part |
+| [E0279](errors.md#e0279) | no title, or one that is not a `string` or a `path` |
+| [E0280](errors.md#e0280) | a parameter named `probe` or `timeout` |
+| [E0332](errors.md#e0332) | a `key` parameter that is not a `string`, a `path` or an `int` |
+| [E0333](errors.md#e0333) | `key` on the title, which identifies a resource already |
+| [E0370](errors.md#e0370) | a parameter named `present`, which every kind's resource has |
+| [E0371](errors.md#e0371) | `remove` without `exists` |
+| [E0372](errors.md#e0372) | `present = false` on a resource of a kind without `remove` |
+| [E0395](errors.md#e0395) | `needs` naming something other than a `service` |
 
 ## Actions
 
@@ -320,14 +320,14 @@ role app(password: secret)
 The action runs once, after its resource, when a source changed, never on a plain apply. It is kept
 in the host's pending record until it has run, as a service's `restart` is, and the plan shows it
 as `> appUser app rotate (file /etc/app/vault.version)`. An `on` naming an action the kind does not
-declare is E0214, which lists those it does; one declared twice is E0235.
+declare is [E0214](errors.md#e0214), which lists those it does; one declared twice is [E0235](errors.md#e0235).
 
 ## Values in a kind
 
 A `val` in the block names a value for the parts and actions after it, worked out for each resource
 as the parts are. One may read `probe`'s result, directly or through another `val`; `ok`, `apply`
 and `show` may then read it, but `probe`, `makes` and the actions, which run without a result, may
-not (E0304):
+not ([E0304](errors.md#e0304)):
 
 ```fettle
 kind firewalldService(name: string, allowed: bool = true)
@@ -343,7 +343,7 @@ kind firewalldService(name: string, allowed: bool = true)
   show = if allowed then "allow $name" else "close $name"
 ```
 
-A `val` is seen only by the lines after it (E0305 names one used above it), shadows nothing (a
-parameter, `probe`, another `val` or a module's name other than a kind's is E0246), and takes no
+A `val` is seen only by the lines after it ([E0305](errors.md#e0305) names one used above it), shadows nothing (a
+parameter, `probe`, another `val` or a module's name other than a kind's is [E0246](errors.md#e0246)), and takes no
 part's name (`ok`,
-`show`, `exists`, `remove`, `makes`, `needs`: E0303). One never used is a warning (W0216).
+`show`, `exists`, `remove`, `makes`, `needs`: [E0303](errors.md#e0303)). One never used is a warning ([W0216](errors.md#w0216)).

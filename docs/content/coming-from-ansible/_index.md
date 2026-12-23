@@ -1,7 +1,8 @@
 ---
 title: Coming from Ansible
 summary: One playbook beside the same program in fettle, and how the terms map.
-weight: 30
+weight: 12
+icon: swap
 ---
 
 fettle reaches machines the way Ansible does — over SSH, from your own machine, with nothing
@@ -167,6 +168,10 @@ caught before any host is reached ([templates](/reference/command-line/#template
 | `from_json` | `fromJson()`, a `json` the encoders write out again |
 | `regex_search`, `regex_findall`, `regex_replace` | `find(re"…")`, `findAll(re"…")`, `replaceAll(re"…", …)` |
 | `ipv4`, `ipv6`, `ipaddr('network/prefix')`, `network_in_network` | `isIpv4()`, `isIpv6()`, `network()`, `inNetwork(cidr)` ([network addresses](/reference/functions/#network-addresses)) |
+| `regex_replace('^v', '')` on `version` | `version.replaceAll(re"^v", "")`; `'\\1'` references are a function of the groups: `v.replaceAll(re"(\d+)\.(\d+)", (a, b) -> "$b.$a")` ([regular expressions](/reference/functions/#regular-expressions)) |
+| `regex_search('v(\\d+)', '\\1')` on `version` | `version.groups(re"v(\d+)")`, a `string?`; with several groups a tuple, taken apart with `match`; the whole match is `version.find(re"v\d+")` |
+| `regex_findall('\\d+')` on `out` | `out.findAll(re"\d+")`, a `[string]` |
+| `name is search('^web')`, `name is match('web')` | `name.matches(re"^web")`: a pattern matches anywhere unless anchored, so Jinja's `match` is a pattern beginning with `^` |
 | `random`, `shuffle`, `float`, `from_yaml` | not provided: a plan says the same thing on every run, numbers are ints, and YAML is written, not read ([not provided](/reference/functions/#not-provided)) |
 
 ## Terms
@@ -181,13 +186,27 @@ caught before any host is reached ([templates](/reference/command-line/#template
 | vars, `group_vars`, `host_vars` | a group's variable type (`group web: WebVars`), the group's defaults and each host's values; a role's parameters |
 | Jinja template | a `.tmpl` file with `@params(…)`, rendered by `render(…)` |
 | Jinja filters | methods of the value: `s.toLower()`, `xs.mkString(",")`, `x.toYaml()` ([built-in functions](/reference/functions/)) |
-| `regex_replace('^v', '')` on `version` | `version.replaceAll(re"^v", "")`; `'\\1'` references are a function of the groups: `v.replaceAll(re"(\d+)\.(\d+)", (a, b) -> "$b.$a")` ([regular expressions](/reference/functions/#regular-expressions)) |
-| `regex_search('v(\\d+)', '\\1')` on `version` | `version.groups(re"v(\d+)")`, a `string?`; with several groups a tuple, taken apart with `match`; the whole match is `version.find(re"v\d+")` |
-| `regex_findall('\\d+')` on `out` | `out.findAll(re"\d+")`, a `[string]` |
-| `name is search('^web')`, `name is match('web')` | `name.matches(re"^web")`: a pattern matches anywhere unless anchored, so Jinja's `match` is a pattern beginning with `^` |
 | Ansible Vault | a `.vault` file and `secret.vault(file, name)` ([secrets in a vault](/reference/vault/)) |
 | inventory | `group` and `host` declarations, with `connect` settings ([reaching a host](/reference/reaching-a-host/)) |
 | `become: true` | `become = Sudo` (or `SudoPassword`, `Doas`) on a `connect`, group or host |
+
+## Running {#running}
+
+| Ansible | fettle |
+|---|---|
+| `ansible-playbook --check --diff` | `fettle plan` |
+| `ansible-playbook` | `fettle apply` |
+| `--tags nginx`, `--skip-tags backups` | `--only nginx`, `--skip backups`: the names are roles, and nothing is tagged ([part of a program](/reference/command-line/#part-of-a-program)) |
+| `--list-tags` | `fettle roles` |
+| `tags:` on one task | `--only 'file /etc/hosts'` names one resource; to rerun several together, put them in a role |
+| `ansible web -m command -a …` | `fettle run web -- …` |
+| `serial`, `max_fail_percentage` | `rollout = Batches(size = …, maxFailures = …)` and `--max-failures`, a count of hosts rather than a percentage |
+| `run_once: true` | a `once` block around the resources: one host does them, once for the whole run and not once for each batch, and the others wait ([once for the whole run](/reference/plan-and-apply/#once-for-the-whole-run)) |
+
+## Facts {#facts}
+
+| Ansible | fettle |
+|---|---|
 | `ansible_facts`, `setup` | `host`, with typed fields ([host facts](/reference/facts/)); `fettle facts <host>` prints them |
 | `ansible_distribution`, `ansible_os_family` | `host.distro`, taken apart with `match` or tested as `host.distro is Ubuntu(_)` |
 | `ansible_default_ipv4.address`, `ansible_default_ipv4.interface` | `host.ipv4` and `host.defaultInterface`, each a `string?`: `host.ipv4.orElse("127.0.0.1")` |
@@ -198,8 +217,15 @@ caught before any host is reached ([templates](/reference/command-line/#template
 | `ansible_virtualization_type` | `host.vm` (the hypervisor) and `host.container`, each `none` where there is none |
 | `ansible_kernel`, `ansible_architecture` | `host.kernel`; `host.arch`, `Amd64` or `Arm64` |
 | `ansible_devices` | nothing: name the disk in the host's variables, by its `/dev/disk/by-id` path |
-| `command`/`shell` with `creates:`, `removes:` | `command "name"` with `run = cmd(…)` or `sh"…"`, and `creates`, `removes`, `unless` or `onlyIf` ([command](/reference/plan-and-apply/#command)) |
 | `stat: path=/etc/app.conf` with `register: st`, then `when: st.stat.exists` | `host.file("/etc/app.conf")`, with `exists`, `isFile`, `isDir`, `isLink`, `linkTarget`, `mode`, `owner`, `group`, `size` and `sha256`, used in an `if` around the resources: `if host.file("/etc/app.conf").exists` ([files](/reference/facts/#files)) |
+| `package_facts:`, then `when: "'nginx' in ansible_facts.packages"` | `if host.hasPackage("nginx")`, gathered with the other facts and true of the host before the apply ([packages](/reference/facts/#packages)) |
+
+## Task keywords {#keywords}
+
+What a task says beside its module is a field of the resource:
+
+| Ansible | fettle |
+|---|---|
 | `command: …` with `register: r` and `changed_when: false`, then `when: r.rc != 0` on a later task | `unless = cmd(…)` or `onlyIf = cmd(…)` on that later resource, of any kind; a guard's command runs at plan time and only skips the resource ([guards](/reference/plan-and-apply/#guards-on-every-resource)) |
 | `failed_when: result.rc not in [0, 1]` | `okStatus = [0, 1]` on the `command` |
 | `failed_when: "'ERROR' in result.stdout"` | `failIfOutputHas = "ERROR"` on the `command` (standard output or standard error) |
@@ -209,17 +235,18 @@ caught before any host is reached ([templates](/reference/command-line/#template
 | `environment: {DEBIAN_FRONTEND: noninteractive}` on a task | `environment = { "DEBIAN_FRONTEND": "noninteractive" }` on the `command`; a value may be a secret, which never reaches the plan or a command line |
 | `become_user: postgres` on a `command` task | `user = "postgres"` on the `command`, or an `as "postgres"` block around several; its guards run as that user too |
 | `retries: 5`, `delay: 10`, `until: result is succeeded` | `retries = 5` and `delay = 10s` on any resource, its own success the test ([retries](/reference/plan-and-apply/#waitfor-retries-and-delay)) |
+
+## Modules {#modules}
+
+A module's work is a [resource kind](/reference/plan-and-apply/#resource-kinds), or a `command` with a
+guard where there is no kind for it:
+
+| Ansible | fettle |
+|---|---|
+| `command`/`shell` with `creates:`, `removes:` | `command "name"` with `run = cmd(…)` or `sh"…"`, and `creates`, `removes`, `unless` or `onlyIf` ([command](/reference/plan-and-apply/#command)) |
 | `wait_for: port=5432` (`host=db.internal`) | `waitFor "port 5432"` (with `address = "db.internal"`) |
 | `wait_for: path=/run/app.sock` (`search_regex=ready`) | `waitFor "/run/app.sock"` (with `contains = "ready"`, plain text) |
 | `uri: url=… status_code=200` with `retries`/`until` as a health check | `waitFor "http://localhost:8000/health"`, with `status = 200` (or a list, `[200, 401]`), `contains = "ok"`, and `insecure = true` for `validate_certs: no` ([waitFor](/reference/plan-and-apply/#waitfor-retries-and-delay)) |
-| `ansible-playbook --check --diff` | `fettle plan` |
-| `ansible-playbook` | `fettle apply` |
-| `--tags nginx`, `--skip-tags backups` | `--only nginx`, `--skip backups`: the names are roles, and nothing is tagged ([part of a program](/reference/command-line/#part-of-a-program)) |
-| `--list-tags` | `fettle roles` |
-| `tags:` on one task | `--only 'file /etc/hosts'` names one resource; to rerun several together, put them in a role |
-| `ansible web -m command -a …` | `fettle run web -- …` |
-| `serial`, `max_fail_percentage` | `rollout = Batches(size = …, maxFailures = …)` and `--max-failures`, a count of hosts rather than a percentage |
-| `run_once: true` | a `once` block around the resources: one host does them, once for the whole run and not once for each batch, and the others wait ([once for the whole run](/reference/plan-and-apply/#once-for-the-whole-run)) |
 | `apt: upgrade=yes` (or `safe`), `dnf: name='*' state=latest` | `upgrade "safe"` ([upgrade](/reference/plan-and-apply/#upgrade)) |
 | `apt: upgrade=dist` (or `full`) | `upgrade "full"` |
 | `community.general.zypper: name=nginx state=present` | `package "nginx"`; `disable_recommends` and `auto_agree_with_licenses` are how it always installs, and `oldpackage` follows from an older `version` |
@@ -230,7 +257,6 @@ caught before any host is reached ([templates](/reference/command-line/#template
 | `apt: update_cache=yes cache_valid_time=3600` | `refresh = 1h` on a `package` or an `upgrade` (the default) |
 | `debconf: name=tzdata question=tzdata/Areas vtype=select value=Etc` | `debconf "tzdata/Areas"` with `type = "select"` and `value = "Etc"`, titled by the question; the package is the question's part before `/` unless `package` says otherwise, and the answer comes before that `package`; a `secret` value or a `password` question is never shown ([debconf](/reference/plan-and-apply/#debconf)) |
 | `dpkg_selections: name=nginx selection=hold`, `community.general.dnf_versionlock`, `zypper addlock nginx`, `apk add nginx=1.26.2-r0` | `hold = true` on the `package`, `hold = false` to release it; apt's hold, dnf's versionlock, zypper's and pkg's locks, pacman's `IgnorePkg` or apk's pin, which an `upgrade` leaves alone ([a held package](/reference/plan-and-apply/#a-held-package)) |
-| `package_facts:`, then `when: "'nginx' in ansible_facts.packages"` | `if host.hasPackage("nginx")`, gathered with the other facts and true of the host before the apply ([packages](/reference/facts/#packages)) |
 | `reboot:` under `when: reboot_required.stat.exists` | `reboot "if needed"`, which reads `/var/run/reboot-required`, `needs-restarting -r`, `zypper needs-rebooting` or, on Alpine and Arch Linux, the kernel's modules itself ([reboot](/reference/plan-and-apply/#reboot)); without it, a `note:` line at the end of `fettle apply` |
 | a handler `reboot: reboot_timeout=1200` | `reboot "on change"` with `on conf -> restart` and `timeout = 20m` |
 | `reboot: test_command=…` | a `waitFor` after the `reboot` |

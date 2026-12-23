@@ -2,6 +2,7 @@
 title: Getting started
 summary: Install fettle, write a program for one host, check it, plan it, apply it.
 weight: 10
+icon: rocket
 ---
 
 ## Install
@@ -13,8 +14,16 @@ brew install fettleops/tap/fettle
 fettle --version
 ```
 
-The binary links only the system libraries. The machines it manages need nothing installed: an
-ssh login, a POSIX shell, and sudo for changes that need root.
+The binary links only the system libraries.
+
+### What a host needs
+
+Nothing is installed on the machines fettle manages. Each needs:
+
+- `sshd`, and an account you can log in to with a key;
+- a POSIX shell;
+- `sudo` without a password for that account, for changes that need root. With a password, or with
+  doas, see [running as root](../reference/reaching-a-host.md#running-as-root-become).
 
 ### Building from source
 
@@ -111,13 +120,23 @@ fettle plan web
 every resource, and prints what would change:
 
 ```
-web1 (debian 12, amd64)
-  + file /etc/motd                                  1 line
+web1 (debian 12, arm64)
+  ~ file /etc/motd
+      @@ -1,7 +1 @@
+      -
+      -The programs included with the Debian GNU/Linux system are free software;
+      -the exact distribution terms for each program are described in the
+      -individual files in /usr/share/doc/*/copyright.
+      -
+      -Debian GNU/Linux comes with ABSOLUTELY NO WARRANTY, to the extent
+      -permitted by applicable law.
+      +Managed by fettle. Local changes are overwritten.
 
-Plan: 1 host; 1 to create, 0 to change, 0 to remove, 0 actions.
+Plan: 1 host; 0 to create, 1 to change, 0 to remove, 0 actions.
 ```
 
-It exits 2 because something would change; once the host matches, it exits 0. Nothing on the host
+`~` marks a change, with the lines that differ; a file that is not there yet is marked `+`. The
+command exits 2 because something would change; once the host matches, it exits 0. Nothing on the host
 is changed by a plan.
 
 ## Apply
@@ -128,10 +147,30 @@ fettle apply web
 
 `apply` prints the same plan, asks once whether to go ahead (`--yes` answers for you, and is
 required away from a terminal), then changes each resource, probing it again before and after to
-verify it. Run `fettle plan web` again and it reports nothing to change.
+verify it:
 
-To try a program on your own machine without SSH, `fettle plan --local` plans the one host of the
+```
+web1  changed file /etc/motd
+web1  [1/1]  changed 1
+web1: done in 0 s. 1 changed, 0 failed, 0 unreachable.
+```
+
+Run `fettle plan web` again and it reports nothing to change:
+
+```
+web1 (debian 12, arm64)
+  no changes
+
+Plan: 1 host; 0 to create, 0 to change, 0 to remove, 0 actions.
+```
+
+If a step gives an error instead, look for its message in
+[troubleshooting](../troubleshooting/_index.md).
+
+[= tip =]
+`fettle plan --local` tries a program on your own machine without SSH. It plans the one host of the
 inventory against this machine's facts.
+[= /tip =]
 
 ## Editor support
 
@@ -143,6 +182,11 @@ and directive lines embed `source.fettle`. Any editor or highlighter that reads 
 takes them as they are; this site highlights its examples with them.
 
 ## Next
+
+[How fettle works](../how-fettle-works/_index.md) explains what happens in a plan and an apply, and
+the [security model](../security-model/_index.md) what fettle does with your access. The
+[examples](../examples/_index.md) are whole programs for a real server. If you know Ansible,
+[coming from Ansible](../coming-from-ansible/_index.md) maps its terms to fettle's.
 
 The [command line](/reference/command-line/) lists every command. [Plan and
 apply](/reference/plan-and-apply/) has the resource kinds and how a run orders and applies them.

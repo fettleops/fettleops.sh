@@ -93,6 +93,16 @@ jobs:
           docs/content/reference/command-line.md
           fettle-src/tests/golden/synopsis.txt
 
+      # The error index has an entry for every diagnostic code. fettle's tests/golden/codes.txt holds
+      # the codes and their titles, and fettle's own tests hold it equal to the codes in the source,
+      # so a code added to or removed from fettle fails the build until the page follows. The failure
+      # says what to write.
+      - name: Check the error index has exactly the codes fettle prints
+        run: >
+          python3 -I scripts/check-error-codes.py
+          docs/content/reference/errors.md
+          fettle-src/tests/golden/codes.txt
+
       - name: Check the grammars have not drifted from fettle's
         run: |
           set -euo pipefail

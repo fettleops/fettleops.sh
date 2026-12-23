@@ -84,6 +84,11 @@ Host keys are strict, against `~/.ssh/known_hosts` (or the configuration's `User
 `--accept-new`, or `StrictHostKeyChecking accept-new` in the configuration, records a new host's key
 during a run and still refuses a changed one.
 
+[= warning =]
+A changed key means that the host was reinstalled or that something else is answering at its address.
+Find out which before removing the old key.
+[= /warning =]
+
 A host with several keys shows the one of the first type the client asks for. As `ssh` does,
 fettle asks first for the types the file records for the host, so a host you reached with `ssh`,
 which recorded its Ed25519 key, is checked by that key and needs no `fettle trust`. For a host the
@@ -103,7 +108,7 @@ without a passphrase.
 | `become` | Runs scripts as root with |
 |---|---|
 | `Sudo` | `sudo -n` |
-| `SudoPassword(secret)` | `sudo -k -S -p ''`, the password as the first line of standard input and the script's own input after it, byte for byte; the password is checked once first, alone |
+| `SudoPassword(secret)` | `sudo -k -S -p ''`, the password on standard input once sudo has refused to run without one; the script gets its own input, byte for byte, and never the password; the password is checked once first, alone |
 | `Doas` | `doas -n` |
 | `NoBecome` | nothing: scripts run as the login user |
 
@@ -124,6 +129,14 @@ or with `NoBecome`, the two are the same. `fettle graph --facts` reads `login` f
 
 ## When a host cannot be reached
 
-A host that cannot be used does not stop the others. Its trouble is one of: `Unreachable` (DNS,
-refused, timed out, not SSH), `HostKeyRefused`, `LoginRefused`, `BecomeRefused` and `Broken` (the
-session failed mid-run). [Plan and apply](/reference/plan-and-apply/) shows how each is reported.
+A host that cannot be used does not stop the others. The line under its name begins with one of:
+
+| Message | What happened |
+|---|---|
+| [`unreachable`](../troubleshooting/_index.md#unreachable) | No SSH connection was made: the name was not found, the connection was refused or timed out, or what answered is not SSH |
+| [`its host key is not trusted`](../troubleshooting/_index.md#host-key) | The host's key is not known, changed, or is not the pinned one |
+| [`the login was refused`](../troubleshooting/_index.md#login) | No key or password was accepted |
+| [`its scripts cannot run as root`](../troubleshooting/_index.md#become) | sudo or doas refused |
+| `the connection failed` | The session was lost after the login. [Run the command again](../how-fettle-works/_index.md#interrupted) |
+
+[Troubleshooting](../troubleshooting/_index.md#reaching) says what to do about each.

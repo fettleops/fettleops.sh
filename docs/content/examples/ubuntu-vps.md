@@ -31,6 +31,7 @@ fettle needs nothing on the server but `sshd` and a POSIX shell: no agent and no
 The program has one host, `web1` at `203.0.113.10`, serving `app.example.com`. To run it
 against a machine of your own:
 
+[= steps =]
 1. Copy `examples/ubuntu-vps` somewhere of your own, and work in that directory.
 2. In `inventory.fettle`, change the `host` line's address and the host's `domain` (a DNS name
    whose A record points at the machine: Let's Encrypt issues the certificate for it).
@@ -68,27 +69,32 @@ against a machine of your own:
    `plan` and `apply` ask for the vault's passphrase (or take `--vault-password-file`). `check`
    reads no machine: it type-checks every file and template, so a typo in a role or a template
    fails here, not halfway through a run.
+[= /steps =]
 
 fettle logs in as `ubuntu`, the user of Ubuntu's cloud images, which may run sudo without a
 password; that is all it needs.
 
 ## The files
 
-```
-inventory.fettle            the machines, their variables and their roles
-kinds/ufw.fettle            kinds of this project: ufwAllow, ufwStatus
-kinds/postgres.fettle       pgRole, pgDatabase
-roles/base.fettle           baseSystem: name, clock, swap, packages, upgrades
-roles/admin.fettle          operator, sshHardening
-roles/firewall.fettle       firewall: ufw and fail2ban
-roles/postgres.fettle       postgresServer, database
-roles/app.fettle            appServer: the Python app under systemd
-roles/web.fettle            nginxSite: nginx and Let's Encrypt
-roles/*.tmpl                seven templates of config files
-files/hello.py              the app
-files/admin.pub             the operator's public SSH key
-secrets.vault               the database password, encrypted
-```
+[= filetree =]
+ubuntu-vps/
+├── inventory.fettle          the machines, their variables and their roles
+├── kinds/
+│   ├── ufw.fettle            kinds of this project: ufwAllow, ufwStatus
+│   └── postgres.fettle       pgRole, pgDatabase
+├── roles/
+│   ├── base.fettle           baseSystem: name, clock, swap, packages, upgrades
+│   ├── admin.fettle          operator, sshHardening
+│   ├── firewall.fettle       firewall: ufw and fail2ban
+│   ├── postgres.fettle       postgresServer, database
+│   ├── app.fettle            appServer: the Python app under systemd
+│   ├── web.fettle            nginxSite: nginx and Let's Encrypt
+│   └── *.tmpl                seven templates of config files
+├── files/
+│   ├── hello.py              the app
+│   └── admin.pub             the operator's public SSH key
+└── secrets.vault             the database password, encrypted
+[= /filetree =]
 
 A directory is a module: every file in `roles/` begins `module roles`, every file in `kinds/`
 `module kinds`, and a file uses another module's names by importing them. Ansible's playbook,
@@ -1211,6 +1217,11 @@ server {
 
 ## Applying it to a real machine
 
+[= warning =]
+The program allows only SSH keys for the accounts it names, and turns the firewall on. Keep your
+session open, or the provider's console at hand, until you have logged in again as `deploy`.
+[= /warning =]
+
 This is the real output of running the program against a freshly installed Ubuntu 24.04 VPS, with
 only its name and address replaced by the example's. Lines longer than 80 columns are shown
 wrapped at column 80, as an 80-column terminal shows them.
@@ -1222,6 +1233,20 @@ what applying would do, changing nothing. `+` is a resource to create, `~` one t
 diff where it is a file's lines, and `>` an action a trigger will run: Ansible's handlers, shown
 before they happen.
 
+```
+web1 (ubuntu 24.04, amd64)
+  + file /etc/cloud/cloud.cfg.d/99-fettle-hostname.cfg  1 line
+  ~ lineInFile /etc/hosts "127.0.1.1 web1"          1 line replaced
+      @@ -10 +10 @@
+      -127.0.1.1	app.example.com	app
+      +127.0.1.1 web1
+  ~ hostname web1                                   app -> web1
+  …
+
+Plan: 1 host; 30 to create, 16 to change, 0 to remove, 8 actions.
+```
+
+[= collapse "The whole plan" =]
 ```
 web1 (ubuntu 24.04, amd64)
   + file /etc/cloud/cloud.cfg.d/99-fettle-hostname.cfg  1 line
@@ -1278,7 +1303,7 @@ e /srv/hello, system
   + directory /srv/hello                            mode 0750, owner root:hello
   + file /srv/hello/hello.py                        58 lines
   + directory /etc/hello                            mode 0750, group hello
-  + file /etc/hello/env                             (secret)
+  + file /etc/hello/env                             (secret), mode 0640
   > pgRole hello                                    setPassword (file /etc/hello
 /env)
   + directory /var/log/hello                        mode 0750, owner hello:adm
@@ -1311,6 +1336,7 @@ s-available/app.example.com, symlink /etc/nginx/sites-enabled/app.example.com)
 
 Plan: 1 host; 30 to create, 16 to change, 0 to remove, 8 actions.
 ```
+[= /collapse =]
 
 `sysctl` shows the value it found and the one it will set, and `timezone` the zone. The project's
 own kinds plan like the built-in ones: `ufwStatus` shows that the firewall is off. The env file's
@@ -1330,6 +1356,18 @@ goes, so the link nginx's package makes is removed in the same run (below).
 `fettle apply` prints the same plan, asks before going on (`--yes` answers), and reports each
 resource as it is done. 51 changes in 66 seconds, most of it apt:
 
+```
+web1  changed file /etc/cloud/cloud.cfg.d/99-fettle-hostname.cfg
+web1  changed lineInFile /etc/hosts "127.0.1.1 web1"
+web1  changed hostname web1
+web1  changed timezone America/Montreal
+web1  changed package unzip
+  …
+web1  [54/54]  changed 51
+web1: done in 66 s. 51 changed, 0 failed, 0 unreachable.
+```
+
+[= collapse "The whole apply" =]
 ```
 web1  changed file /etc/cloud/cloud.cfg.d/99-fettle-hostname.cfg
 web1  changed lineInFile /etc/hosts "127.0.1.1 web1"
@@ -1385,6 +1423,7 @@ web1  changed service nginx: reload
 web1  [54/54]  changed 51
 web1: done in 66 s. 51 changed, 0 failed, 0 unreachable.
 ```
+[= /collapse =]
 
 ### The second plan
 
@@ -1459,7 +1498,10 @@ Run: 1 host; 1 succeeded, 0 failed, 0 unreachable.
 
 ## Tested on
 
-Ubuntu 24.04 LTS (24.04.4), a fresh install on a VPS with 2 CPUs and 2 GiB of memory. The program
-names no release-specific package; the one difference between releases it knows of, nginx's
+| Distribution | Machine | Result |
+|---|---|---|
+| Ubuntu 24.04.4 LTS | a new VPS with 2 CPUs and 2 GiB of memory | 51 resources changed, none failed; no changes on a second plan |
+
+The program names no release-specific package. The one difference between releases it knows of, nginx's
 HTTP/2 line, it chooses from the release fact, so it is written to run unchanged on later
 releases such as 26.04, where it has not yet been run.

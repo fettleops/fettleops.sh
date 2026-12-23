@@ -14,7 +14,7 @@ prints what would change under the host's heading. One summary line covers the r
 web1 (debian 12, amd64)
   + package nginx                                   install 1.22.1-9
   + directory /etc/nginx/tls                        mode 0750, owner root:root
-  + file /etc/nginx/tls/a.example.com.key           (secret)
+  + file /etc/nginx/tls/a.example.com.key           (secret), mode 0600
   + file /etc/nginx/conf.d/a.example.com.conf       9 lines
   > service nginx                                   start, enable; reload if tri
 ggered
@@ -40,7 +40,7 @@ Plan: 2 hosts; 4 to create, 1 to change, 0 to remove, 2 actions.
 | `*` | may change, or an action that may run, by what is applied before it ([what a change brings along](#what-a-change-brings-along)); or a step of a [`rescue`](#recovery) |
 | `?` | something a run of [part of the program](/reference/command-line/#part-of-a-program) leaves undone that bears on it |
 
-A secret is shown as `(secret)`, never its content. Every script, the facts' among them, runs as
+A secret is shown as `(secret)`, never its content, with the mode a new file will have. Every script, the facts' among them, runs as
 root the way the host's `become` says, or as the login user where it has none.
 
 `plan` exits 0 when nothing would change, 2 when something would, and 1 on an error — a host not

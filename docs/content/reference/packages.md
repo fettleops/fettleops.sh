@@ -66,8 +66,8 @@ limits. Set it when you use something a release added, so that an older fettle s
 instead of reporting the new syntax as a mistake:
 
 ```text
-fettle: fettle.hocon:5: this project needs fettle 0.0.7 or later, and this is fe
-ttle 0.0.6; upgrade fettle (`brew upgrade fettle`)
+fettle: fettle.hocon:5: this project needs fettle 1.4.0 or later, and this is fe
+ttle 1.3.0; upgrade fettle (`brew upgrade fettle`)
 ```
 
 The project and every package it uses are checked, before any `.fettle` file is read. For a package
@@ -75,7 +75,7 @@ the message names it and what asked for it:
 
 ```text
 fettle: the package `github.com/fettleops/postgresql` v2.0.1, needed by the proj
-ect, needs fettle 0.0.7 or later, and this is fettle 0.0.6; upgrade fettle (`bre
+ect, needs fettle 1.4.0 or later, and this is fettle 1.3.0; upgrade fettle (`bre
 w upgrade fettle`)
 ```
 
@@ -173,7 +173,24 @@ project's `vendor/`.
 ## What a package may do
 
 A package's templates, `local(…)` files and `source` paths (relative to the package) are read inside
-it, and a path that leaves it is refused; `private` declarations stay in their module. A package
-declares no hosts and reads no vault: those are the project's, and secrets reach its roles as
-parameters. A package is checked by the same checker as the project, and nothing in it runs on the
-operator's machine.
+it, and a path or a link that leaves it is refused; `private` declarations stay in their module. A
+package declares no hosts: those are the project's. A package is checked by the same checker as the
+project.
+
+A package reads none of your secrets either. `secret.vault`, `secret.command`, `secret.file` and
+`secret.env` in a package's files are an error at `fettle check` (`E0283`); `secret.literal` and
+`secret.concat` are allowed. A role that needs a secret takes a parameter of type `secret`, and the
+program that uses the package fills it:
+
+```fettle
+import app.{app}
+
+apply web -> app(secret.vault("secrets.vault", "appToken"))
+```
+
+The program in a package's `examples/` is a project of its own and may use them all. So may the
+package's own files while you check the package by itself, so check its example too: that is where
+the error shows.
+
+On your hosts a package can do anything a program can. Read it before you use it; see
+[trusting a package](../security-model/_index.md#packages).
