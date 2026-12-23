@@ -122,7 +122,9 @@ are left out, because asking a server that does not answer for its size would ha
 `tmpfs` and the kernel's own, snap images, and what Docker, containerd, Podman and Kubernetes mount
 for their containers. A mount the account may not look into is left out too.
 
-**`free` changes between runs.** Use it in an `assert` or an `if`, as above. Written into a file, it
+### `free` changes between runs {#free}
+
+Use `free` in an `assert` or an `if`, as above. Written into a file, it
 changes the file at every run, and the plan never comes out clean. `size` is safe there.
 
 ## Packages
@@ -137,7 +139,9 @@ has, so a call costs no round trip. A name matches a package's name whole: no na
 On a host with none of those managers every call is `false`. `fettle facts` prints how many there
 are (`packages  612 installed`), and `--json` writes them.
 
-**It is the host before the apply.** A program is evaluated once, from the facts, before anything
+### Packages are read before the apply
+
+A program is evaluated once, from the facts, before anything
 changes, so a package the same run installs is still `false`. Use it to adapt to what the host
 already has, not to what the program declares:
 
@@ -198,7 +202,9 @@ role sshd()
       replaces = "^#?PasswordAuthentication"
 ```
 
-**The path may be computed**, from a parameter, a fact or another read. fettle evaluates the
+### Computed paths
+
+The path may be computed, from a parameter, a fact or another read. fettle evaluates the
 program, reads every path it asked for in one round trip, and evaluates it again with the reads
 among its facts. A path built from what a read gave costs one round more; a program that still asks
 for new paths after 8 rounds is refused. A program that reads no file costs nothing extra.
@@ -213,15 +219,21 @@ role certs()
       mode = 0o600
 ```
 
-**It runs no command of the program's.** The read is a script fettle writes itself, using `test`,
+### Reads run no command of the program's
+
+The read is a script fettle writes itself, using `test`,
 `readlink`, `stat`, `ls` and a checksum tool, so a plan stays read-only on the host by construction.
 To decide by a command's result, put `unless` or `onlyIf` on the resource
 ([guards](/reference/plan-and-apply/#guards-on-every-resource)).
 
-**It is the host before the apply**, as `hasPackage` is: a file the same run creates still reads as
-missing.
+### Files are read before the apply
 
-**A path the login may not look at stops the host's plan** ([E0421](errors.md#e0421)), rather than reading as missing,
+The read shows the host before the apply, as `hasPackage` does: a file the same run creates still reads
+as missing.
+
+### Paths the login may not read
+
+A path the login may not look at stops the host's plan ([E0421](errors.md#e0421)), rather than reading as missing,
 which would be a wrong answer. Without `become`, read only what the login may see. A secret cannot be
 the path ([E0267](errors.md#e0267), or [E0422](errors.md#e0422) where a function hides it), since the path travels on the read's command
 line.
