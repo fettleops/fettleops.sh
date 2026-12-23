@@ -414,9 +414,29 @@ A `once` block has these limits:
   later run in which `web2` does the block migrates again and restarts again. Use a migration that is
   safe to repeat, or an `unless` that asks the database.
 - **The plan reads the guard before the new release is there.** With
-  `unless = cmd"/srv/app/bin/migrate --check"`, the old release answers: the plan shows no migration,
-  and the apply, which asks again after the checkout, runs it. On a host with no release yet, that
-  guard cannot run and the command cannot be planned.
+  `unless = cmd"/srv/app/bin/migrate --check"`, the old release answers. The plan therefore shows the
+  migration as `*` may run, and the apply asks again after the checkout:
+
+```
+web1 (debian 12, arm64)
+  ~ gitCheckout /srv/app                            revision 5f5b1019caaa -> 5a6
+ed39f9db3 (tag v2)
+  * command migrate                                 may run: its `unless` reads 
+/srv/app/bin/migrate, in `gitCheckout /srv/app`, which changes first; once, on w
+eb1
+  > service app                                     restart (gitCheckout /srv/ap
+p)
+
+Plan: 1 host; 0 to create, 1 to change, 0 to remove, 1 action. 1 resource may ch
+ange.
+```
+
+On a host with no release yet, the migration waits for the checkout, and plans as
+`(/srv/app/bin/migrate is not installed yet)`.
+
+- **The plan knows only the paths a guard names.** It does not foresee that an earlier `command` or
+  `package` changes a guard's answer, or that something changes a database the guard asks. The apply
+  may then run a migration that the plan did not show.
 - **A host outside the run is not told.** One left out or unreachable does not get the restart that
   the migration calls for.
 - A `once` inside another is an error (E0473), and so is a resource declared both inside a block and
