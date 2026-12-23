@@ -183,6 +183,7 @@ caught before any host is reached ([templates](/reference/command-line/#template
 | role | `role name(params)` — a function of typed parameters that declares resources |
 | task, module | a resource (`package "nginx"`, `file "/etc/motd"`) — the end state, not a step |
 | handler, `notify` | a trigger: `on conf -> restart` on the resource that acts |
+| `notify` on a task with a `loop` | the loop named: `val confs = for name in names` over its block, and `on confs -> restart` ([naming a block's resources](/reference/language/#naming-a-blocks-resources)) |
 | vars, `group_vars`, `host_vars` | a group's variable type (`group web: WebVars`), the group's defaults and each host's values; a role's parameters |
 | Jinja template | a `.tmpl` file with `@params(…)`, rendered by `render(…)` |
 | Jinja filters | methods of the value: `s.toLower()`, `xs.mkString(",")`, `x.toYaml()` ([built-in functions](/reference/functions/)) |

@@ -1,6 +1,6 @@
 ---
 title: Language
-summary: Strings and interpolation, paths and strings, comments, lists and maps, functions as arguments, writing a value's type, JSON values, values over lines, optional values, modules and private, patterns and assert.
+summary: Strings and interpolation, paths and strings, comments, lists and maps, functions as arguments, writing a value's type, JSON values, values over lines, optional values, naming a block's resources, modules and private, patterns and assert.
 weight: 55
 ---
 
@@ -373,6 +373,58 @@ role app(envFile: string?)
 ```
 
 `extra` is a `[string]` and `label` a `string?`.
+
+## Naming a block's resources
+`val conf = file …` names one resource, for `on` and `after`. `val` before a `for` names every
+resource the loop declares:
+
+```fettle
+role sites(names: [string])
+  val confs = for name in names
+    file "/etc/nginx/conf.d/$name.conf"
+      content = "server { server_name $name.example.com; }\n"
+  service "nginx"
+    running = true
+    on confs -> reload
+```
+
+`on confs` reloads nginx once when any of the files changed, however many did, and not when none
+did. `after confs` waits for all of them. If one fails, whatever comes after `confs` is skipped, and
+the reload stays pending for the next run. The plan of a host that has neither file:
+
+```
+web1 (debian 12, arm64)
+  + file /etc/nginx/conf.d/api.conf                 1 line
+  + file /etc/nginx/conf.d/app.conf                 1 line
+  > service nginx                                   reload (file /etc/nginx/conf
+.d/api.conf, file /etc/nginx/conf.d/app.conf)
+
+Plan: 1 host; 2 to create, 0 to change, 0 to remove, 1 action.
+```
+
+An `if`, with its `else`, a `match`, an `as` and a [`once`](plan-and-apply.md) block are named the
+same way, and so is a role call (`val db = database("app")`):
+
+```fettle
+role proxy(tls: bool)
+  val conf = if tls
+    file "/etc/nginx/conf.d/tls.conf"
+      content = "ssl_protocols TLSv1.3;\n"
+  else
+    file "/etc/nginx/conf.d/tls.conf"
+      present = false
+  service "nginx"
+    on conf -> reload
+```
+
+The name stands for everything the block declares, in the blocks inside it and the roles it calls
+too. Where it declares nothing, as a loop over an empty list or an `if` whose condition is false,
+`on` never runs its action and `after` waits for nothing. A name bound inside the block is seen only
+there, so an `on` after the loop names the loop ([E0201](errors.md#e0201) says so). The value is not a list: it goes
+only in `on` and `after`, and under one name ([E0555](errors.md#e0555)).
+
+With `yield`, `for` makes a list instead, and an `if` or `match` whose branches are values is a
+value.
 
 ## Modules and private
 

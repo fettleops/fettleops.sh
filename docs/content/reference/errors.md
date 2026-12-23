@@ -342,7 +342,9 @@ error[E0152]: a name cannot contain `-`: `app-port`
 ### E0201: an unknown name {#e0201}
 
 Nothing in sight has this name: no value, role, function, type, group or module member. The help
-suggests a near name. A name from another module needs an `import`.
+suggests a near name. A name from another module needs an `import`. A name bound inside a `for` or an
+`if` ends with that block; for `on` and `after`,
+[name the whole block](language.md#naming-a-blocks-resources).
 
 ```fettle
 directory root
@@ -1499,7 +1501,8 @@ error[E0222]: a `command` with no guard runs on every apply
 ### E0234: a line that does not belong in this block {#e0234}
 
 A resource's block holds its fields, `on` and `after`; an inventory's holds settings. Move the line
-out to where it belongs.
+out to where it belongs. A resource, a `val`, a `for` or an `if` inside a resource's block goes
+before that resource; a field that depends on a condition is written `mode = if … then … else …`.
 
 ```fettle
 val conf = file "/etc/app.conf"
@@ -1746,6 +1749,20 @@ always
 ```
 error[E0495]: a `before`, `rescue` or `always` runs on each host for itself, and
 only sometimes, so the other hosts could wait for a `once` block that never runs
+```
+
+### E0555: resources under a pattern that is not one name {#e0555}
+
+A `val` names a resource, or all the resources of a [block](language.md#naming-a-blocks-resources) or
+a role call together, with one name. It cannot give each a name of its own.
+
+```fettle
+val (api, web) = for name in ["api", "web"]
+  file "/etc/$name.conf"
+```
+
+```
+error[E0555]: a group of resources cannot be taken apart by a pattern
 ```
 
 ## Files and directories {#files}
