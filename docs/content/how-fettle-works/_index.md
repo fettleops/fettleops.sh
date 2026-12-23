@@ -196,5 +196,6 @@ recorded.
 ## Where to go next
 
 The [security model](../security-model/_index.md) covers accounts, secrets and trust.
+[Troubleshooting](../troubleshooting/_index.md) goes from a message to its cause and fix.
 [Plan and apply](../reference/plan-and-apply.md) has every rule behind this page, and
 [the language](../reference/language.md) has the syntax.

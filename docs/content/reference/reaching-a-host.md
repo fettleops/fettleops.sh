@@ -126,4 +126,5 @@ or with `NoBecome`, the two are the same. `fettle graph --facts` reads `login` f
 
 A host that cannot be used does not stop the others. Its trouble is one of: `Unreachable` (DNS,
 refused, timed out, not SSH), `HostKeyRefused`, `LoginRefused`, `BecomeRefused` and `Broken` (the
-session failed mid-run). [Plan and apply](/reference/plan-and-apply/) shows how each is reported.
+session failed mid-run). [Plan and apply](/reference/plan-and-apply/) shows how each is reported, and
+[troubleshooting](../troubleshooting/_index.md#reaching) says what to do about each.

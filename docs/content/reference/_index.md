@@ -21,6 +21,7 @@ weight: 20
 - [Packages](/reference/packages/) — roles and kinds from other repositories, and the `get`,
   `update` and `vendor` commands.
 - [Error codes](/reference/errors/) — what each `E0…` code means and how to put it right.
+  [Troubleshooting](../troubleshooting/_index.md) has the messages of a run that carry no code.
 
 The language is specified in full in fettle's
 [design document](https://github.com/fettleops/fettle/blob/dev/docs/design.md).
