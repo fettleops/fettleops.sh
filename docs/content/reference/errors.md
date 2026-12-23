@@ -3072,16 +3072,19 @@ Hosts, and what applies to them, belong to the project. A package holds roles, k
 
 ### E0282: a package names a file outside itself {#e0282}
 
-A package's templates and files are read inside it, by paths without `..` that would leave it.
+A package's templates and files are read inside it, by paths without `..` that would leave it. A
+symbolic link that leads out of the package is refused too.
 
-### E0283: a package reads a vault {#e0283}
+### E0283: a package reads the project's secrets {#e0283}
 
-Secrets are the project's. Give the role a parameter of type `secret`, and pass it from the
-project's vault.
+A package may not use `secret.vault`, `secret.file`, `secret.env` or `secret.command`, which read or
+run something on your machine. Give the role a parameter of type `secret`, and let the program that
+uses the package say where the secret comes from.
 
 ### E0324: a package's computed path leaves it {#e0324}
 
-[E0282](#e0282) for a path known only when a host is planned.
+[E0282](#e0282) for a path known only when a host is planned, and for a link out of the package
+inside a directory it copies.
 
 ## Secrets and vaults {#secrets}
 

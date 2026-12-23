@@ -44,12 +44,10 @@ fettle logs in as the inventory's `user`, and each script then runs as `become` 
   anything. Guard its SSH key as you would root's.
 - With `as "user"`, a command runs as another account, through `su` from root.
 
-[= warning =]
-Use `SudoPassword` only where sudo really asks that login for a password. Where it does not
-(`NOPASSWD`, or a login as root), nothing reads the password, and it becomes the first line of the
-script's input. A managed file is written with the sudo password in it, and a command given input
-reads the password first. The file is reported as `did not converge`; the command is not.
-[= /warning =]
+With `SudoPassword`, the password goes to sudo and to nothing else. fettle sends it only after sudo
+has refused to run without one, and a script never sees it, even where sudo turns out not to ask.
+The one other place it can reach is sudo's own input log, where an administrator has turned
+`log_input` on; only root can read that.
 
 ## Host keys and logging in
 
@@ -82,7 +80,7 @@ A `secret` is a type of its own. It is read on your machine, when a run needs it
 
 Commit only vaults. `fettle vault edit` puts the plaintext in a private temporary directory while
 your editor is open; the editor may keep copies of its own. `fettle vault decrypt` leaves a
-plaintext file with your usual permissions, often readable by others.
+plaintext file that only you can read (0600).
 [The vault](../reference/vault.md) has the format and the ways to give the passphrase.
 
 ## Where a secret is shown, and where not {#secret-exposure}
@@ -98,13 +96,14 @@ At run time:
 | `sudo`'s log on the host | No, though the scripts themselves are there ([below](#sudo-log)) |
 | fettle's own files on the host | Not in the lock or the record; only in a private temporary file, while it is being written |
 | The environment of a command on the host | Only if you put it in `environment`; then root and the command's own account can read it while it runs |
-| A `file` on the host | Yes, in clear, with the `mode` you give |
+| A `file` on the host | Yes, in clear, with the `mode` you give, or 0600 for a new file without one |
 | Log files on your machine | fettle writes none |
 
 Two of these need care:
 
-- **Give a secret file a `mode`.** A new file without one is 0644, readable by every account on
-  the host, and no warning says so:
+- **Give a secret file a `mode`.** A new file without one is 0600, so only its owner can read it. A
+  file that is already there keeps its mode; if everyone on the host can read it, the plan warns
+  you. Writing the mode settles both:
 
   ```fettle
   file "/etc/app/token"
@@ -116,6 +115,9 @@ Two of these need care:
   treated as any other text: it is in the plan and in the scripts. And a plan's diff shows the
   file on the host. If that file holds a password and the program declares ordinary text in its
   place, the old password is printed.
+
+Text from a host, a file or a package cannot control your terminal: fettle shows control characters
+and bidirectional overrides as escapes, such as `\x1b`.
 
 ### Scripts in sudo's log {#sudo-log}
 
@@ -207,8 +209,6 @@ the first copy was honest.
   it can do anything on the hosts you use it on, as [above](#packages).
 - **A compromised host.** fettle believes what a host's own tools answer, so a rootkit can report
   that all is well. A host also receives every secret the program gives it.
-- **Text a host prints.** File diffs and error output are shown as they come, terminal control
-  sequences included. Take care when planning a host you do not trust.
 - **Root on the host.** Root can read every secret written there and watch those that pass.
 - **What your commands do with a secret.** Once a command has it, fettle cannot stop the command
   from logging it, or passing it as an argument to another program.

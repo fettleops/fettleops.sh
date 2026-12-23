@@ -1278,7 +1278,7 @@ e /srv/hello, system
   + directory /srv/hello                            mode 0750, owner root:hello
   + file /srv/hello/hello.py                        58 lines
   + directory /etc/hello                            mode 0750, group hello
-  + file /etc/hello/env                             (secret)
+  + file /etc/hello/env                             (secret), mode 0640
   > pgRole hello                                    setPassword (file /etc/hello
 /env)
   + directory /var/log/hello                        mode 0750, owner hello:adm

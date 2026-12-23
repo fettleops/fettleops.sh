@@ -103,7 +103,7 @@ without a passphrase.
 | `become` | Runs scripts as root with |
 |---|---|
 | `Sudo` | `sudo -n` |
-| `SudoPassword(secret)` | `sudo -k -S -p ''`, the password as the first line of standard input and the script's own input after it, byte for byte; the password is checked once first, alone |
+| `SudoPassword(secret)` | `sudo -k -S -p ''`, the password on standard input once sudo has refused to run without one; the script gets its own input, byte for byte, and never the password; the password is checked once first, alone |
 | `Doas` | `doas -n` |
 | `NoBecome` | nothing: scripts run as the login user |
 
