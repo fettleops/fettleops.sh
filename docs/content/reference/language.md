@@ -374,8 +374,7 @@ role app(envFile: string?)
 
 `extra` is a `[string]` and `label` a `string?`.
 
-## Naming a block's resources {#block-names}
-
+## Naming a block's resources
 `val conf = file …` names one resource, for `on` and `after`. `val` before a `for` names every
 resource the loop declares:
 

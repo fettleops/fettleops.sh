@@ -344,7 +344,7 @@ error[E0152]: a name cannot contain `-`: `app-port`
 Nothing in sight has this name: no value, role, function, type, group or module member. The help
 suggests a near name. A name from another module needs an `import`. A name bound inside a `for` or an
 `if` ends with that block; for `on` and `after`,
-[name the whole block](language.md#block-names).
+[name the whole block](language.md#naming-a-blocks-resources).
 
 ```fettle
 directory root
@@ -1753,7 +1753,7 @@ only sometimes, so the other hosts could wait for a `once` block that never runs
 
 ### E0555: resources under a pattern that is not one name {#e0555}
 
-A `val` names a resource, or all the resources of a [block](language.md#block-names) or
+A `val` names a resource, or all the resources of a [block](language.md#naming-a-blocks-resources) or
 a role call together, with one name. It cannot give each a name of its own.
 
 ```fettle
