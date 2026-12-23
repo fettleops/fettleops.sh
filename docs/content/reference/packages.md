@@ -165,7 +165,7 @@ ufw/
     inventory.fettle    group web, apply web -> …
 ```
 
-`fettle check` in `ufw/` checks the package; `fettle check` in `examples/web/` checks the example
+`fettle check` in `ufw/` [checks the package](#checking-a-package); `fettle check` in `examples/web/` checks the example
 against the package as it stands. A project that fetches `ufw` by `git` reads the package's files
 and not the example. `fettle fmt` on a directory formats the projects below it too, but no
 project's `vendor/`.
@@ -188,9 +188,18 @@ import app.{app}
 apply web -> app(secret.vault("secrets.vault", "appToken"))
 ```
 
-The program in a package's `examples/` is a project of its own and may use them all. So may the
-package's own files while you check the package by itself, so check its example too: that is where
-the error shows.
+The program in a package's `examples/` is a project of its own and may use them all.
+
+### Checking a package {#checking-a-package}
+
+`fettle check` in a package's own directory holds it to these rules, as a project that uses it does.
+It takes the directory for a package when its `fettle.hocon` has a `package` block with a field in it
+and none of its files declares a `group`; an error then says so in a note. A project that has a
+`package` block and no hosts yet is taken for a package until you write its first `group`.
+
+With a `name` in the block and a `group`, the directory may be either. It is checked as a project,
+with a warning (`E0158`): move a package's hosts to a project of its own, such as `examples/web/`, or
+remove a project's `name`.
 
 On your hosts a package can do anything a program can. Read it before you use it; see
 [trusting a package](../security-model/_index.md#packages).

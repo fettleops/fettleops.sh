@@ -2765,13 +2765,15 @@ npmPackage "pm2@5"
 ```
 
 ```
-error[E0553]: `pm2@5` names a version: write `npmPackage "pm2"` with `version =
-"5"`
+error[E0553]: `pm2@5` names a version: write `npmPackage "pm2"` and in `version`
+one exact version (`5.4.2`) or `latest`
 ```
 
 ### E0554: an npm version that is not exact {#e0554}
 
-One version, `5.4.2`, or `latest`; not a range such as `^5.4.0`.
+One version, `5.4.2`, or `latest`; not a range such as `^5.4.0` or a tag such as `next`.
+`npm view "pm2@^5.4.0" version` lists the versions a range covers: write one of them. Write `latest`
+for the newest at each run, or leave `version` out where any version will do.
 
 ```fettle
 npmPackage "pm2"
@@ -3070,6 +3072,10 @@ An import could mean either. Rename the directory, or give the dependency anothe
 
 Hosts, and what applies to them, belong to the project. A package holds roles, kinds and functions.
 
+It is a warning on a `group` in a tree whose own `fettle.hocon` gives a `name` in its `package`
+block. If the tree is a package, move the hosts to a project of its own, such as `examples/web/`; if
+it is a project, remove the `name`.
+
 ### E0282: a package names a file outside itself {#e0282}
 
 A package's templates and files are read inside it, by paths without `..` that would leave it. A
@@ -3080,6 +3086,9 @@ symbolic link that leads out of the package is refused too.
 A package may not use `secret.vault`, `secret.file`, `secret.env` or `secret.command`, which read or
 run something on your machine. Give the role a parameter of type `secret`, and let the program that
 uses the package say where the secret comes from.
+
+`fettle check` reports it in the package's own directory too: see
+[checking a package](packages.md#checking-a-package).
 
 ### E0324: a package's computed path leaves it {#e0324}
 
