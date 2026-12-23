@@ -101,7 +101,7 @@ role exporter()
       enabled = true
 ```
 
-Reading an interface the host does not have stops that host's plan with E0491, which lists those it
+Reading an interface the host does not have stops that host's plan with [E0491](errors.md#e0491), which lists those it
 has. Link-local addresses (`169.254.…`, `fe80:…`) are left out, as they mean nothing without an
 interface, and so are IPv6's temporary and deprecated addresses, which change by themselves. So is
 a `veth…` interface without an address, the host's end of a container's network.
@@ -114,7 +114,7 @@ a `veth…` interface without an address, the host's end of a container's networ
 | `host.mounts` | `{string: HostMount}` | All of them by path, in the order of their paths |
 
 A `HostMount` has `path`, `device` (`/dev/sda1`), `fstype` (`ext4`), `size` and `free`, the space an
-ordinary user can still fill. Reading a mount the host does not have is E0492, which lists those it
+ordinary user can still fill. Reading a mount the host does not have is [E0492](errors.md#e0492), which lists those it
 has; `host.mounts.contains("/data")` asks first.
 
 Only file systems on the host's own disks are there, and whatever is at `/`. Network file systems
@@ -221,17 +221,17 @@ To decide by a command's result, put `unless` or `onlyIf` on the resource
 **It is the host before the apply**, as `hasPackage` is: a file the same run creates still reads as
 missing.
 
-**A path the login may not look at stops the host's plan** (E0421), rather than reading as missing,
+**A path the login may not look at stops the host's plan** ([E0421](errors.md#e0421)), rather than reading as missing,
 which would be a wrong answer. Without `become`, read only what the login may see. A secret cannot be
-the path (E0267, or E0422 where a function hides it), since the path travels on the read's command
+the path ([E0267](errors.md#e0267), or [E0422](errors.md#e0422) where a function hides it), since the path travels on the read's command
 line.
 
 `fettle facts --json` writes the reads under `files`. `fettle graph --facts` refuses a path its
-facts lack (E0420): add it to `files`, or plan against the host.
+facts lack ([E0420](errors.md#e0420)): add it to `files`, or plan against the host.
 
 ## Facts in a file
 
 `fettle facts <host> --json` writes the facts as `fettle graph --facts` reads them, to evaluate a
 program without reaching the host. A file written by an older version may lack facts a newer one
-gathers. It still loads, and only a program that reads a fact it lacks is refused, with E0490: write
+gathers. It still loads, and only a program that reads a fact it lacks is refused, with [E0490](errors.md#e0490): write
 the file again.

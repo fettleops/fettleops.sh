@@ -6,7 +6,7 @@ weight: 50
 
 The functions Ansible users reach for in Jinja filters are methods of their value, called with
 `()`; `pathJoin` and `version` are the free functions among them. Each is total, and `fettle check` refuses a
-wrong argument (E0267) or a function the type does not have, naming fettle's name for a Jinja
+wrong argument ([E0267](errors.md#e0267)) or a function the type does not have, naming fettle's name for a Jinja
 filter's (`"A".lower()`: fettle calls it `toLower`).
 
 They work wherever an expression does: a resource's fields, `render(…)`'s arguments, and a
@@ -78,8 +78,8 @@ and the directory is `/srv/billing`.
 | `s.shellQuote()` | Jinja's `quote`: one word for a POSIX shell, single-quoted unless it holds only safe characters (`sh"…"` quotes its interpolations itself) |
 | `s.urlEncode()`, `m.urlEncode()` | Jinja's `urlencode`: a string percent-encoded with `/` kept; a map of text as `k=v&…`, a space written `+` |
 | `s.toInt()` | Sign and decimal digits in 64 bits; anything else is an error (at `check` for a literal) |
-| `s.toBool()` | Ansible's `bool`: `true`, `yes`, `on`, `1` or `false`, `no`, `off`, `0` in any case; anything else is E0349, never a quiet false |
-| `s.fromJson()` | Ansible's `from_json`: the document as a [`json`](/reference/language/), written out again by the encoders; malformed text or a number with a fraction is E0353 |
+| `s.toBool()` | Ansible's `bool`: `true`, `yes`, `on`, `1` or `false`, `no`, `off`, `0` in any case; anything else is [E0349](errors.md#e0349), never a quiet false |
+| `s.fromJson()` | Ansible's `from_json`: the document as a [`json`](/reference/language/), written out again by the encoders; malformed text or a number with a fraction is [E0353](errors.md#e0353) |
 | `x.toString()` | A scalar as `${x}` writes it |
 | `x.orElse(d)` | An optional value's default where it is `none` (Jinja's `default`) |
 | `m.get(k)`, `m.contains(k)`, `m.keys()`, `m.values()` | A map's lookup (`none` when missing), key test, keys and values |
@@ -122,7 +122,7 @@ role web()
 
 A version compares only with another version; comparing one with a string is a check error.
 `${v}` and `v.toString()` write the text it was made from. Text that is not a version, such as
-`""`, `"a1.0"` or `"1.0-"`, is E0292: at `fettle check` for a literal, and when it is evaluated
+`""`, `"a1.0"` or `"1.0-"`, is [E0292](errors.md#e0292): at `fettle check` for a literal, and when it is evaluated
 for a computed string, which stops that host's plan as `fail` does.
 
 ## Regular expressions
@@ -164,14 +164,14 @@ For `app("v1.24.0-rc2")`, `/etc/app/release` holds `1.24.0-rc2 1 24.1.0-rc2`, an
   to right and not overlapping, as a `[string]`.
 - **`s.groups(re)`** answers the first match's groups: the one group's text where the pattern has
   one, a tuple of them where it has several, taken apart with `match`; `none` without a match. A
-  group that took no part is `""`. A pattern with no group is E0327: `find` answers the whole
+  group that took no part is `""`. A pattern with no group is [E0327](errors.md#e0327): `find` answers the whole
   match.
 - **`s.replaceAll(re, with)`** replaces every match. A string is written as it is, `$` and `\`
   included: there are no `$1` references. For the groups, `with` is a function written in place,
   one parameter for each group in order, or one for the whole match where the pattern has none:
-  `s.replaceAll(re"\d+", n -> "<$n>")`. Another count is E0328. A group the function does not
+  `s.replaceAll(re"\d+", n -> "<$n>")`. Another count is [E0328](errors.md#e0328). A group the function does not
   read is `_` (`(_, minor) -> minor`); each group is a `string`, so a tuple of parameters there is
-  E0381.
+  [E0381](errors.md#e0381).
 
 **An interpolation is matched literally**, whatever characters its value holds: `re"^$user:"` with
 the user `a.b` finds `a.b:` and not `axb:`. It adds no group.
@@ -179,12 +179,12 @@ the user `a.b` finds `a.b:` and not `axb:`. It adds no group.
 **A pattern known only when the program runs is a `string`**, such as a role's parameter or a
 host's var: each function takes one in place of a `re"…"`, and `check` compiles a string literal
 too. `groups` and a replacement function need the groups counted before the run, so they take a
-`re"…"` only (E0326).
+`re"…"` only ([E0326](errors.md#e0326)).
 
-**A pattern that is not a regex is E0325**, naming it with the reason, `` `(ab` is not a valid
+**A pattern that is not a regex is [E0325](errors.md#e0325)**, naming it with the reason, `` `(ab` is not a valid
 regex: Unclosed group near index 3 ``: at `fettle check` for a `re"…"` and a string literal, and
 when it is evaluated for a computed pattern, which stops that host's plan. A search that
-backtracks too far, such as `(a|aa)+c\1` on a long run of `a`, is E0329 and stops the host's plan;
+backtracks too far, such as `(a|aa)+c\1` on a long run of `a`, is [E0329](errors.md#e0329) and stops the host's plan;
 it never hangs. A regex is not text: it cannot be interpolated or passed where a `string` is
 wanted, so `s.contains(re"\d")` is a check error rather than a search for the text `\d`.
 
@@ -198,7 +198,7 @@ is the same in both: literal text, `.`, `*`, `+`, `?`, `{n,m}`, `[…]`, `^`, `$
 The encoders write typed data as a config file — Ansible's `to_json`, `to_nice_yaml`, `b64encode`
 and `hash('sha256')`. Keys keep their order (a record's fields as declared, a map's as written), so a
 plan never churns; a path, mode, duration or size is written as `${…}` writes it; no encoder writes
-a secret (E0210).
+a secret ([E0210](errors.md#e0210)).
 
 | Function | What it does |
 |---|---|
@@ -214,7 +214,7 @@ a secret (E0210).
 
 `p.passwordHash(salt)` is Ansible's `password_hash('sha512', salt)`: crypt(3)'s SHA-512 hash,
 `$6$salt$…`, as glibc and `openssl passwd -6 -salt` write it, which is what a `user`'s `password`
-takes. The salt is 1 to 16 characters of `./0-9A-Za-z` (E0347). On a `secret`, such as one from a
+takes. The salt is 1 to 16 characters of `./0-9A-Za-z` ([E0347](errors.md#e0347)). On a `secret`, such as one from a
 vault, the hash is a `secret` too, made from the password's text only when a run needs it:
 
 ```fettle
@@ -246,7 +246,7 @@ role peers(peers: [string])
     content = peers.filter(p -> !p.inNetwork(lan)).mkString("\n")
 ```
 
-A malformed address or network is E0348: at `fettle check` for a literal, and when evaluated for a
+A malformed address or network is [E0348](errors.md#e0348): at `fettle check` for a literal, and when evaluated for a
 computed one, which stops that host's plan.
 
 ## Not provided
