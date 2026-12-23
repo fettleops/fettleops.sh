@@ -96,7 +96,8 @@ See [host keys](../reference/reaching-a-host.md#host-keys).
 ```
 
 fettle tried each way to log in that it had, and none worked. The message is about the last one
-tried, except that a key file the inventory names and that does not exist is always the one reported.
+tried, except that a key file the inventory names and that cannot be used (it is missing, cannot be
+read or is not opened) is always the one reported.
 
 `the server refused publickey authentication`
 : The key is not in the account's `authorized_keys`, or the account is the wrong one. Check the account in the message; set `user` or `key`, or add the key on the host.
@@ -104,11 +105,17 @@ tried, except that a key file the inventory names and that does not exist is alw
 `cannot use the private key …: there is no such file`
 : `key` names a file that is not on this machine. Correct the path. A relative one is read from the project's directory.
 
-`cannot use the private key …: … Wrong passphrase or …`
-: The key has a passphrase that was not given or is wrong, or the file is not a private key. Load the key into your SSH agent, or set `FETTLE_SSH_PASSPHRASE`.
+`cannot use the private key …: it needs a passphrase and none was given, or it is not a private key`
+: Set `FETTLE_SSH_PASSPHRASE`, or load the key into your SSH agent with `ssh-add`. `the one given is empty` in the message means that `FETTLE_SSH_PASSPHRASE` is set to nothing, as when a CI secret is missing.
+
+`cannot use the private key …: the passphrase given is wrong, or the file is not a private key`
+: Correct `FETTLE_SSH_PASSPHRASE`, or type the passphrase again. `ssh-keygen -y -f <key>` asks for it and prints the public key if it is right. If that fails with the right one, the file is damaged or is not a private key.
+
+``cannot use the private key …: it needs a passphrase, which a login through a `ProxyJump` cannot give``
+: Load the key into your SSH agent. `FETTLE_SSH_PASSPHRASE` is not used through a jump host.
 
 The key named may be one of your default keys, such as `~/.ssh/id_ed25519`: they are tried after the
-inventory's. In that case the inventory's key was refused as well. See
+inventory's. In that case the server refused the inventory's key as well. See
 [logging in](../reference/reaching-a-host.md#logging-in).
 
 ### `its scripts cannot run as root` {#become}
