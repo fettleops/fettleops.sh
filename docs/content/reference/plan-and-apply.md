@@ -554,9 +554,14 @@ on. A failure that stops the host, such as a `waitFor` that never holds, still s
 host's pending record, and it is cleared once it has run without a failure. An apply that is killed,
 loses the host or runs past `--host-timeout` leaves it there; the next plan shows it as `pending from
 an earlier run` and exits 2, and the next apply runs it, whether or not `try` has anything left to do.
-Ctrl-C ends fettle at once, so it too runs no `rescue` and leaves `always` owed. After a dropped
-connection or a change that ran past its `timeout`, fettle connects again, once, before it runs
-`rescue` or `always`. A `rescue` is never owed: the next apply works on `try` itself.
+Ctrl-C ends fettle at once, so it too runs no `rescue` and leaves `always` owed. A `rescue` is never
+owed: the next apply works on `try` itself.
+
+**A lost connection is no failure of the block.** fettle
+[connects again](#what-fettle-tries-again-by-itself) and goes on where it was, in `try` or in a
+section, and `rescue` does not run for it. If it cannot connect again, no section can run: the host
+has failed and `always` stays owed. A change that ran past its `timeout` is a failure: fettle ends
+what is still running of it on the host, over a new connection, before `rescue` starts.
 
 [`--only` and `--skip`](/reference/command-line/#part-of-a-program) choose among the resources of
 `try`, and the other blocks follow. A run that leaves out all of them leaves an owed `always` owed,
@@ -615,11 +620,13 @@ state. The next plan probes the host afresh, so it shows only what is still to d
   `gitCheckout`, finishing resets the tracked files to the commit that was being checked out, so do
   not edit an interrupted checkout before running fettle again.
 - **Packages** are left to the package manager. Where `dpkg` was interrupted, fettle runs `dpkg
-  --configure -a` and tries again.
+  --configure -a` and tries again. The lock file a killed `pacman` leaves is removed, if it was
+  fettle's `pacman` and no process holds it.
 - **Triggered actions** stay in the pending record until they have run, so a restart that an
   interrupted apply owed is run by the next one.
 - **A step still running on the host** when its connection was lost is waited for before the next
-  apply starts, as is another apply. Scratch files it left are removed.
+  apply starts, as is another apply. If it is still running when that wait ends, and is past its
+  resource's `timeout`, it is ended. Scratch files it left are removed.
 
 A `command` is only as safe to repeat as what it runs. Give it a guard (`creates`, `unless`,
 `onlyIf`); one without a guard is marked `!` in the plan, because it runs every time.
@@ -627,10 +634,14 @@ A `command` is only as safe to repeat as what it runs. Give it a guard (`creates
 #### What fettle tries again by itself
 
 Some failures pass. fettle tries those again without being asked, within limits, and prints a line for
-each:
+each. Here the server answered 503 to the first request:
 
 ```
-web1  retry   download /opt/app.tar.gz: the server answered 503; again in 2s
+web1  changed directory /srv/shop
+web1  retry   download /srv/shop/app.tgz: the server answered 503; again in 2s
+web1  changed download /srv/shop/app.tgz
+web1  [2/2]  changed 2, retried 1
+web1: done in 2 s. 2 changed, 0 failed, 0 unreachable.
 ```
 
 | Failure | Tried again |
@@ -640,8 +651,8 @@ web1  retry   download /opt/app.tar.gz: the server answered 503; again in 2s
 | Another program holds the package manager's or the account files' lock | every 5 to 15 seconds, until half of the resource's `timeout` |
 | `dpkg` was interrupted earlier | once, after `dpkg --configure -a` |
 
-The end of the apply counts them: `changed 3, retried 2, reconnected 1`. Every other failure is
-reported at once: a 404, a package no repository has, a wrong checksum, a refused login or a changed
+The end of the apply counts them, and the connections made again as `reconnected`. Every other failure
+is reported at once: a 404, a package no repository has, a wrong checksum, a refused login or a changed
 host key. A failure that does not pass is reported with the last error and the number of tries.
 
 A `command`, and the scripts of a kind you declare, are never run again by themselves. If the
