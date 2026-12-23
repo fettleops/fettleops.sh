@@ -69,7 +69,9 @@ again before changing it and once more after, to verify it.
 ## Where to go
 
 [Getting started](/getting-started/) builds fettle and takes one host from a first program to an
-applied plan. The [reference](/reference/) is split by subject: the command line, reaching a host,
+applied plan. [How fettle works](how-fettle-works/_index.md) explains plans, order, triggers and
+failed runs, and the [security model](security-model/_index.md) says what fettle does with root and
+with your secrets. The [reference](/reference/) is split by subject: the command line, reaching a host,
 plan and apply, custom kinds, secrets, the built-in functions, the language and packages. If you know Ansible,
 [coming from Ansible](/coming-from-ansible/) puts one playbook beside the same program in fettle.
 
