@@ -188,7 +188,7 @@ ts.txt, which `file /srv/app/requirements.txt` changes first
 |---|---|
 | `venv` | its `requirements` file and every file it includes (`-r`, `-c`) |
 | `nodeModules` | its lock file, `package.json`, and an `npm-shrinkwrap.json` that would take over |
-| `command` | its `creates` and `removes` |
+| `command` | its `creates` and `removes`; the paths its `unless` and `onlyIf` name, its `dir`, and the paths in its `environment` |
 | `archive` | its `creates` |
 | `lineInFile`, `blockInFile`, `replaceInFile`, `iniSetting` | the file it edits |
 | `directory` with `recurse` | its tree, where an `archive` unpacks into it |
@@ -414,9 +414,29 @@ A `once` block has these limits:
   later run in which `web2` does the block migrates again and restarts again. Use a migration that is
   safe to repeat, or an `unless` that asks the database.
 - **The plan reads the guard before the new release is there.** With
-  `unless = cmd"/srv/app/bin/migrate --check"`, the old release answers: the plan shows no migration,
-  and the apply, which asks again after the checkout, runs it. On a host with no release yet, that
-  guard cannot run and the command cannot be planned.
+  `unless = cmd"/srv/app/bin/migrate --check"`, the old release answers. The plan therefore shows the
+  migration as `*` may run, and the apply asks again after the checkout:
+
+```
+web1 (debian 12, arm64)
+  ~ gitCheckout /srv/app                            revision 5f5b1019caaa -> 5a6
+ed39f9db3 (tag v2)
+  * command migrate                                 may run: its `unless` reads 
+/srv/app/bin/migrate, in `gitCheckout /srv/app`, which changes first; once, on w
+eb1
+  > service app                                     restart (gitCheckout /srv/ap
+p)
+
+Plan: 1 host; 0 to create, 1 to change, 0 to remove, 1 action. 1 resource may ch
+ange.
+```
+
+On a host with no release yet, the migration waits for the checkout, and plans as
+`(/srv/app/bin/migrate is not installed yet)`.
+
+- **The plan knows only the paths a guard names.** It does not foresee that an earlier `command` or
+  `package` changes a guard's answer, or that something changes a database the guard asks. The apply
+  may then run a migration that the plan did not show.
 - **A host outside the run is not told.** One left out or unreachable does not get the restart that
   the migration calls for.
 - A `once` inside another is an error (E0473), and so is a resource declared both inside a block and
@@ -486,6 +506,9 @@ host is declared to be:
 - They hold resources of any kind, with an order and triggers of their own, probed when the block
   runs. They may declare again, with other fields, what `try` declares, as the rescue above does.
 - A `command` in them needs no guard and no `always = true`, as the block says when it runs.
+- `before` may bring what `try` needs, such as the program of a guard. While that program is not on
+  the host, the plan shows the resource with `(… is not installed yet)`, and the apply runs `before`
+  first and then asks the guard, so the block runs even if the guard finds nothing to do.
 - They read values bound before the block, not those bound in `try`. Every value is computed before
   anything is applied, so `host.file(…)` above reads the link as it was before the deploy.
 - Their `on` and `after` name only resources of the same block (E0493), and they hold no `reboot`
@@ -1334,6 +1357,9 @@ it on every apply, or a trigger (`on conf -> run`), and `fettle check` refuses o
 (E0222). A triggered command still checks its guards first. A guard whose program is not on the
 host yet, while a `package`, `command` or `archive` before it is still to apply, plans as
 `> command name (pg_isready is not installed yet)` and is run again at apply, once that has run.
+So does a guard whose program is in a `gitCheckout`, a `directory` with a `source` or a `venv` still
+to apply, or is a `file` or `download` itself. An `unless` or `onlyIf` that keeps the command from
+running now, and names a path that a resource before it changes, shows it as `*` may run.
 A `creates` that a resource before the command removes, or a `removes` that one makes, shows the
 command as one that will run, or `*` may run when it has other guards
 ([what a change brings along](#what-a-change-brings-along)).
