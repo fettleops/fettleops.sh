@@ -173,20 +173,28 @@ For `app("v1.24.0-rc2")`, `/etc/app/release` holds `1.24.0-rc2 1 24.1.0-rc2`, an
   read is `_` (`(_, minor) -> minor`); each group is a `string`, so a tuple of parameters there is
   [E0381](errors.md#e0381).
 
-**An interpolation is matched literally**, whatever characters its value holds: `re"^$user:"` with
+### Interpolations in a regex
+
+An interpolation is matched literally, whatever characters its value holds: `re"^$user:"` with
 the user `a.b` finds `a.b:` and not `axb:`. It adds no group.
 
-**A pattern known only when the program runs is a `string`**, such as a role's parameter or a
+### Computed patterns
+
+A pattern known only when the program runs is a `string`, such as a role's parameter or a
 host's var: each function takes one in place of a `re"…"`, and `check` compiles a string literal
 too. `groups` and a replacement function need the groups counted before the run, so they take a
 `re"…"` only ([E0326](errors.md#e0326)).
 
-**A pattern that is not a regex is [E0325](errors.md#e0325)**, naming it with the reason, `` `(ab` is not a valid
+### Patterns that are refused
+
+A pattern that is not a regex is [E0325](errors.md#e0325), naming it with the reason, `` `(ab` is not a valid
 regex: Unclosed group near index 3 ``: at `fettle check` for a `re"…"` and a string literal, and
 when it is evaluated for a computed pattern, which stops that host's plan. A search that
 backtracks too far, such as `(a|aa)+c\1` on a long run of `a`, is [E0329](errors.md#e0329) and stops the host's plan;
 it never hangs. A regex is not text: it cannot be interpolated or passed where a `string` is
 wanted, so `s.contains(re"\d")` is a check error rather than a search for the text `\d`.
+
+### `lineInFile`'s regexes {#awk-regexes}
 
 `lineInFile`'s `replaces` is a POSIX extended regex, run by `awk` on the host. The everyday core
 is the same in both: literal text, `.`, `*`, `+`, `?`, `{n,m}`, `[…]`, `^`, `$`, `|` and groups.
@@ -255,4 +263,4 @@ computed one, which stops that host's plan.
   random value would rewrite a file or reset a password on every run.
 - **`float`.** fettle's one number type is the 64-bit int; `fromJson` refuses a number with a
   fraction rather than round it.
-- **`from_yaml`.** fettle writes YAML (`toYaml`) and does not read it yet.
+- **`from_yaml`.** fettle writes YAML (`toYaml`) and does not read it.

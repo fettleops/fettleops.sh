@@ -2,6 +2,7 @@
 title: Security model
 summary: What fettle runs, as whom, where secrets go, what it leaves on a host, whose code you trust, and what it does not protect against.
 weight: 16
+icon: shield
 ---
 
 fettle is a program on your machine that sends shell scripts over SSH. Whoever controls that

@@ -66,8 +66,8 @@ limits. Set it when you use something a release added, so that an older fettle s
 instead of reporting the new syntax as a mistake:
 
 ```text
-fettle: fettle.hocon:5: this project needs fettle 0.0.7 or later, and this is fe
-ttle 0.0.6; upgrade fettle (`brew upgrade fettle`)
+fettle: fettle.hocon:5: this project needs fettle 1.4.0 or later, and this is fe
+ttle 1.3.0; upgrade fettle (`brew upgrade fettle`)
 ```
 
 The project and every package it uses are checked, before any `.fettle` file is read. For a package
@@ -75,7 +75,7 @@ the message names it and what asked for it:
 
 ```text
 fettle: the package `github.com/fettleops/postgresql` v2.0.1, needed by the proj
-ect, needs fettle 0.0.7 or later, and this is fettle 0.0.6; upgrade fettle (`bre
+ect, needs fettle 1.4.0 or later, and this is fettle 1.3.0; upgrade fettle (`bre
 w upgrade fettle`)
 ```
 
