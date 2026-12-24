@@ -642,14 +642,29 @@ state. The next plan probes the host afresh, so it shows only what is still to d
   One that was cut off is shown as a change by the next plan and finished by the next apply. For a
   `gitCheckout`, finishing resets the tracked files to the commit that was being checked out, so do
   not edit an interrupted checkout before running fettle again.
+- **`user`** records that it is making an account, as `useradd` writes the account first and its home
+  after. One that was cut off, or that a full disk stopped halfway, is shown by the next plan, and
+  the next apply makes the missing home, with the host's own mode and the files of `/etc/skel`. What
+  is already in the home stays, so an account you have repaired by hand keeps what you did; it is
+  shown once more, until an apply has checked it.
 - **Packages** are left to the package manager. Where `dpkg` was interrupted, fettle runs `dpkg
-  --configure -a` and tries again. The lock file a killed `pacman` leaves is removed, if it was
+  --configure -a`, has `apt-get` reinstall a package that was only half unpacked, and tries again. The lock file a killed `pacman` leaves is removed, if it was
   fettle's `pacman` and no process holds it.
 - **Triggered actions** stay in the pending record until they have run, so a restart that an
   interrupted apply owed is run by the next one.
 - **A step still running on the host** when its connection was lost is waited for before the next
   apply starts, as is another apply. If it is still running when that wait ends, and is past its
   resource's `timeout`, it is ended. Scratch files it left are removed.
+
+The plan after an apply that was killed while `useradd` filled a home:
+
+```
+web1 (debian 12, arm64)
+  ~ user ana                                        finish an interrupted accoun
+t
+
+Plan: 1 host; 0 to create, 1 to change, 0 to remove, 0 actions.
+```
 
 A `command` is only as safe to repeat as what it runs. Give it a guard (`creates`, `unless`,
 `onlyIf`); one without a guard is marked `!` in the plan, because it runs every time.
@@ -672,7 +687,7 @@ web1: done in 2 s. 2 changed, 0 failed, 0 unreachable.
 | The connection to the host is lost | connected again, for about a minute; the resource is then probed, and changed again only if it is not as declared, up to three times |
 | A connection refused, reset or timed out, a name that does not resolve, a status 408, 429, 500, 502, 503 or 504 | after 2, 8 and 30 seconds |
 | Another program holds the package manager's or the account files' lock | every 5 to 15 seconds, until half of the resource's `timeout` |
-| `dpkg` was interrupted earlier | once, after `dpkg --configure -a` |
+| `dpkg` was interrupted earlier | once, after `dpkg --configure -a` and a reinstall of what was half unpacked |
 
 The end of the apply counts them, and the connections made again as `reconnected`. Every other failure
 is reported at once: a 404, a package no repository has, a wrong checksum, a refused login or a changed
