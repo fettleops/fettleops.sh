@@ -4,10 +4,9 @@
 #   PR targeting `dev`  → builds only, as a sanity check.
 #   workflow_dispatch   → manual trigger from the Actions tab.
 #
-# The site is built by juicer's released Linux binary. The site needs no sass or esbuild step: it
-# declares no [assets] pipeline, and the juicerdocs theme copied into docs/themes/ ships its CSS
-# already compiled from its SCSS. (The native binary could not run those tools anyway; only juicer
-# run from sbt on the JVM shells out to them.)
+# The site is built by juicer's released Linux package, which is for Arm machines only. The site needs
+# no sass or esbuild step: it declares no [assets] pipeline, and the juicerdocs theme copied into
+# docs/themes/ ships its CSS already compiled from its SCSS.
 
 name: Docs
 
@@ -29,12 +28,14 @@ concurrency:
   group: "docs-${{ github.ref }}"
   cancel-in-progress: false
 
+# The checksum is the package's own, from the release's SHA256SUMS: change the two together.
 env:
-  JUICER_VERSION: "0.4.8"
+  JUICER_VERSION: "0.5.0"
+  JUICER_SHA256: "fb2abae9393c7c3d1c6aff5ac6de4481de418023c0de28f6df29b2337666dac8"
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04-arm
     steps:
       - name: Check out the site
         uses: actions/checkout@v6
@@ -119,24 +120,24 @@ jobs:
             exit 1
           fi
 
-      # The binary is Scala Native and links libuv dynamically.
-      - name: Install libuv
+      - name: Install the libraries juicer links to
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libuv1
+          sudo apt-get update -q
+          sudo apt-get install -y -q libavif16 liblcms2-2 libonig5 libuv1t64 libwebp7 libyaml-0-2
 
-      - name: Download juicer
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Install juicer
         run: |
-          gh release download "v${JUICER_VERSION}" --repo edadma/juicer \
-            --pattern "juicer-${JUICER_VERSION}-linux-x86_64" --dir "${RUNNER_TEMP}"
-          install -m 0755 "${RUNNER_TEMP}/juicer-${JUICER_VERSION}-linux-x86_64" "${RUNNER_TEMP}/juicer"
-          "${RUNNER_TEMP}/juicer" --version
+          set -euo pipefail
+          package="juicer-${JUICER_VERSION}-linux-arm64.tar.gz"
+          curl -fsSL -o "${RUNNER_TEMP}/${package}" \
+            "https://github.com/sysl-lang/juicer/releases/download/v${JUICER_VERSION}/${package}"
+          echo "${JUICER_SHA256}  ${RUNNER_TEMP}/${package}" | sha256sum --check
+          sudo tar -xzf "${RUNNER_TEMP}/${package}" -C /usr/local --strip-components=1
+          juicer --version
 
       - name: Build the site
         run: >
-          "${RUNNER_TEMP}/juicer" build
+          juicer build
           -s docs
           -d _site
           -b https://fettleops.sh/
