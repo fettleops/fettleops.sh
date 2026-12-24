@@ -172,8 +172,8 @@ project's `vendor/`.
 
 ## What a package may do
 
-A package's templates, `local(…)` files and `source` paths (relative to the package) are read inside
-it, and a path or a link that leaves it is refused; `private` declarations stay in their module. A
+A package's templates, `local(…)` files and `source` paths are read inside it, relative to the
+package whatever program uses it, and a path or a link that leaves it is refused; `private` declarations stay in their module. A
 package declares no hosts: those are the project's. A package is checked by the same checker as the
 project.
 

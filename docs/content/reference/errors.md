@@ -1767,10 +1767,12 @@ error[E0555]: a group of resources cannot be taken apart by a pattern
 
 ## Files and directories {#files}
 
-### E0211: `local` finds no file {#e0211}
+### E0211: `local` or a `source` finds no file {#e0211}
 
-`local(…)` reads a file on the machine fettle runs on, by its path from the project's root (in a
-package, from the package's).
+`local(…)` and a `source` read a file on the machine fettle runs on, by its path from the project's
+root (in a package, from the package's), wherever you run fettle. A note says where the file was
+looked for. The `source` of a `directory` is a directory, and that of a `file` or an `archive` a
+file; the other way round is this error too. `~` is not your home directory in these paths.
 
 ```fettle
 file "/etc/app.conf"
@@ -1871,9 +1873,23 @@ error[E0264]: `purge` refuses `/etc`, which holds what the system or its users
 need
 ```
 
-### E0318: `local` cannot read the file {#e0318}
+### E0318: a computed `local` or `source` finds no file {#e0318}
 
-The file is there, and could not be read when the host was planned. Look at its permissions.
+[E0211](#e0211) for a path known only when the host is planned. The message has the path that was
+made, and a note where the file was looked for. When a file `local(…)` names is there and still
+cannot be read, look at its permissions.
+
+```fettle
+role page(name: string)
+  file "/srv/www/index.html"
+    source = "files/${name}.html"
+
+apply web -> page("home")
+```
+
+```
+error[E0318]: `source` reads `files/home.html`, which does not exist
+```
 
 ### E0331: lines and replacements in the wrong order {#e0331}
 

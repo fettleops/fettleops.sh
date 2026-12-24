@@ -738,8 +738,8 @@ refuses them (exit status 2).
 
 | Kind | Title | Fields | Providers |
 |---|---|---|---|
-| `file` | path | `content` (string or secret) or `source` (neither: [made empty, content never changed](#a-file-with-no-content)), `owner`, `group`, `mode`, `validate`, `present` | POSIX shell |
-| `directory` | path | `owner`, `group`, `mode`, `present`, `source` (a local tree to copy) with `fileMode`, `purge` (`false`), `recurse` (`false`: `owner`, `group`, `mode` and `fileMode` for [all it holds](#directory-with-recurse)) | POSIX shell |
+| `file` | path | `content` (string or secret) or `source` ([a file of the project](#files-of-the-project)) (neither: [made empty, content never changed](#a-file-with-no-content)), `owner`, `group`, `mode`, `validate`, `present` | POSIX shell |
+| `directory` | path | `owner`, `group`, `mode`, `present`, `source` ([a tree of the project](#files-of-the-project) to copy) with `fileMode`, `purge` (`false`), `recurse` (`false`: `owner`, `group`, `mode` and `fileMode` for [all it holds](#directory-with-recurse)) | POSIX shell |
 | `symlink` | path | `target`, `present` | POSIX shell |
 | `lineInFile` | path and line | `line` (required), `replaces`, one of `insertAfter`, `insertBefore` and `atStart`, `validate`, `present` | POSIX shell and `awk` |
 | `blockInFile` | path and name | `name` (required), `block` (needed unless `present = false`), `comment` (`"#"`), `commentEnd`, one of `insertAfter`, `insertBefore` and `atStart`, `validate`, `present` | POSIX shell and `awk` |
@@ -780,6 +780,30 @@ Every kind also takes `timeout` (`10m`), `retries` (`0`) and `delay` (`5s`); see
 [waitFor, retries and delay](#waitfor-retries-and-delay); `unless` and `onlyIf`; see
 [guards on every resource](#guards-on-every-resource); and `mayFail` (`false`); see
 [failures that are allowed](#failures-that-are-allowed).
+
+### Files of the project
+
+The `source` of a `file`, a `directory` or an `archive` is on the machine fettle runs on. A relative
+path names a file of the project, wherever you run fettle from, as `local(…)` does:
+
+```fettle
+/* files/ is in the project, beside the program. */
+file "/etc/motd"
+  source = "files/motd"
+  mode = 0o644
+
+directory "/srv/site"
+  source = "files/site"
+```
+
+An absolute path is taken as it is. In a [package](packages.md#what-a-package-may-do), a relative
+path names a file of the package, and what counts is where `source` is written: a package's role
+given a path by your program looks for it in the package. To take a relative path as a parameter,
+declare the parameter a `string`; a `path` is absolute.
+
+`fettle check` reports a relative `source` that is not there ([E0211](errors.md#e0211)), and the
+plan a computed one ([E0318](errors.md#e0318)) or an absolute one. Every other path of a resource,
+such as its title, `creates` or `into`, is on the host and begins with `/`.
 
 ### Guards on every resource
 
@@ -1567,12 +1591,13 @@ own output with `failIfOutputHas`; waiting for a condition is a `waitFor` after 
 
 ### directory with a source
 
-A `directory` with a `source` copies that local directory tree to the host, and with `purge` removes
-what it holds there that nothing declares:
+A `directory` with a `source` copies that [directory of the project](#files-of-the-project) to the
+host with all it holds, and with `purge` removes what the host's directory holds that nothing
+declares:
 
 ```fettle
 directory "/srv/site"
-  source = "/home/me/site"
+  source = "files/site"
   owner = "www-data"
   mode = 0o755
   fileMode = 0o644
@@ -1746,7 +1771,8 @@ archive "/srv/dl/app-1.2.tar.gz"
   stripComponents = 1
 ```
 
-The archive is fetched (or, with `source`, uploaded from this machine) beside its path, checked
+The archive is fetched (or, with `source = "files/app-1.2.tar.gz"` in place of `url`, uploaded from
+[the project](#files-of-the-project)) beside its path, checked
 against `sha256` before anything is unpacked, unpacked into `into` (made if missing), and only then
 kept at its path, which is how a second apply knows there is nothing to do. `sha256` is 64
 hexadecimal digits in either case, as for a `download`; anything else written out is `E0275` at
@@ -1853,7 +1879,7 @@ directory "/var/lib/app/.ssh"
   mode = 0o700
 
 file "/var/lib/app/.ssh/id_ed25519"
-  content = secret("deploy_key")
+  content = secret.vault("secrets.vault", "deployKey")
   owner = "app"
   mode = 0o600
 

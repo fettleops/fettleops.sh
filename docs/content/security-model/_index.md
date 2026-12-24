@@ -193,7 +193,8 @@ is yours, and so is the program in a package's `examples/` if you run it: read t
 
 Two things are left to you. A package does what it likes with a secret you give it, on the hosts it
 manages. And if your program passes a path or a command that a package's function made to
-`local(…)`, `secret.file(…)` or `secret.command(…)`, it reads or runs whatever the package chose.
+`local(…)`, a `source`, `secret.file(…)` or `secret.command(…)`, it reads or runs whatever the
+package chose.
 
 **On a host**, a package's resources run as root, and its probes and guards do so at `plan` too.
 
