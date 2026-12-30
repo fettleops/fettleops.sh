@@ -239,7 +239,8 @@ What an apply leaves for you to know stands last, each on a line that begins `no
 [could not be kept](kinds/files.md#what-a-replaced-file-keeps). Every resource the apply dealt with
 has its notes there, one in a section of a [`try`](#recovery) or in an [`at` block](at-blocks.md)
 too, whether or not it changed. An `upgrade`'s note that a reboot is required is left out once the run
-has restarted the host. A run that ends with `Nothing to apply.` prints no notes.
+has restarted the host. A run with nothing to apply prints the notes too, after `Nothing to apply.`, so
+a host that waits for a reboot is named at every apply. `fettle plan` prints no notes.
 
 ### On each host
 
