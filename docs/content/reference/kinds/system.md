@@ -6,9 +6,9 @@ weight: 90
 
 ## sysctl
 
-- **Title:** key (`net.ipv4.ip_forward`)
-- **Fields:** `value` (needed unless `present = false`), `present`
-- **Providers:** `/proc/sys` and a drop-in in `/etc/sysctl.d`
+- **Title:** the setting's key, written with dots (`net.ipv4.ip_forward`)
+- **Providers:** `/proc/sys` and a drop-in in `/etc/sysctl.d`; on FreeBSD `sysctl` and a line of
+  `/etc/sysctl.conf`
 
 A `sysctl` is a kernel setting, set now and at every boot, as Ansible's `sysctl` with
 `sysctl_set=yes` sets it:
@@ -21,7 +21,13 @@ sysctl "net.ipv4.tcp_rmem"
   value = "4096 87380 6291456"
 ```
 
-The key is written with dots, as `sysctl -a` lists it. The running value is the setting's file
+| Field | Type | Default | Required | Meaning |
+|---|---|---|---|---|
+| `value` | `string` | none | unless `present = false` | The setting's value, one line |
+| `present` | `bool` | `true` | no | `false` takes the setting out of what is set at boot |
+
+A dot inside a name is written as a slash, as `sysctl` takes it: `net.ipv4.conf.eth0/100.rp_filter`
+is the interface `eth0.100`'s. The running value is the setting's file
 under `/proc/sys`, written as `sysctl -w` writes it, so the host needs no `sysctl` program. The
 value at boot is the drop-in `/etc/sysctl.d/99-fettle-<key>.conf`, one file a key, holding a
 comment and `key = value`; systemd-sysctl and OpenRC's `sysctl` service read it at boot. The
@@ -41,11 +47,26 @@ still load what makes it (`kernelModule "br_netfilter"`): it then plans `(not in
 kernel yet)` and is judged again at apply. A key or a `value` the checker can see is wrong is
 `E0299`.
 
+### Kernel settings on FreeBSD
+
+The running value is read and set with `sysctl`, and the value at boot is a line of
+`/etc/sysctl.conf`. The last line that sets a key decides, and `/etc/sysctl.conf.local` is read after
+`/etc/sysctl.conf`, so fettle changes that line where it stands, or adds one at the end of
+`/etc/sysctl.conf`. Other lines and comments stay. `present = false` removes the key's lines from
+both files.
+
+A setting that is read only cannot be planned. Nor can one that only the loader sets, such as
+`kern.maxproc`: declare its line in `/boot/loader.conf` with a `lineInFile`, and restart the host.
+Numbers may be written as `sysctl` takes them, so `0x10` is 16. Where the kernel keeps another value
+than the one declared, as when it rounds a size, the resource fails, names the value the kernel made
+of it, sets the old one back and writes nothing for the next boot. Declare the value as the kernel
+keeps it.
+
 ## kernelModule
 
 - **Title:** the module's name (`br_netfilter`)
-- **Fields:** `params` (a map of its options), `persistent` (`true`; loaded at every boot), `present`
-- **Providers:** `modprobe`; `/etc/modules-load.d` and `/etc/modprobe.d`
+- **Providers:** `modprobe`, `/etc/modules-load.d` and `/etc/modprobe.d`; on FreeBSD `kldload` and
+  `kld_list`
 
 A `kernelModule` is a kernel module loaded now and at every boot, as Ansible's
 `community.general.modprobe` with `persistent: present` loads it:
@@ -59,6 +80,12 @@ kernelModule "loop"
 sysctl "net.bridge.bridge-nf-call-iptables"
   value = "1"
 ```
+
+| Field | Type | Default | Required | Meaning |
+|---|---|---|---|---|
+| `params` | `{string: string}` | none | no | The module's options and their values, each one word |
+| `persistent` | `bool` | `true` | no | `false` loads it now and leaves what is loaded at boot alone |
+| `present` | `bool` | `true` | no | `false` unloads the module and no longer loads it at boot |
 
 The module is loaded with `modprobe` and its `params`, then kept for the next boot by
 `/etc/modules-load.d/<name>.conf`, which systemd-modules-load and OpenRC's `modules` service read.
@@ -97,18 +124,39 @@ A `sysctl` of the module's, such as `br_netfilter`'s `net.bridge.*`, after the `
 plans `(not in the running kernel yet)` and is set once the module is loaded. A name that is not a
 module's, or an option's name or value `modprobe` would not take, is `E0411`.
 
+### Kernel modules on FreeBSD
+
+The module is loaded with `kldload` and kept for the next boot by its name in `kld_list`, the list
+rc's `kld` reads from `/etc/rc.conf`, which it shares with others: only the module's own entry is
+added or taken out. The title is any name `kldload` takes, the file's (`if_re`) or the interface's
+(`re`). `present = false` unloads it with `kldunload`.
+
+A module built into the kernel, or loaded by the boot loader (`zfs_load="YES"` in
+`/boot/loader.conf`), is there at every start and gets no entry. One the boot loader loads cannot be
+declared absent while that line is there: take the line out first. FreeBSD's modules take no options
+when they are loaded, so `params` cannot be planned; their settings are `sysctl`s, or tunables in
+`/boot/loader.conf`.
+
+A module the host does not have cannot be planned, unless a `package`, `command`, `archive` or `file`
+before it may bring it (`(not on the host yet)`). Nor can one that another loaded module needs be
+unloaded: declare both absent, the one that needs it last, as removals run in reverse. A jail loads
+and unloads no modules: declare the module on the jail's host, and in the jail with
+`persistent = false`, which asks only that it is loaded. With `kern.securelevel` above 0 nothing is
+loaded or unloaded until a restart.
+
 ## hostname and timezone
 
 `hostname`:
 
 - **Title:** the host name
-- **Fields:** none
-- **Providers:** `hostnamectl` (systemd), else `/etc/hostname` and `hostname`
+- **Fields:** none of its own
+- **Providers:** `hostnamectl` (systemd), else `/etc/hostname` and `hostname`; on FreeBSD rc's
+  configuration and `hostname`
 
 `timezone`:
 
 - **Title:** the zone (`UTC`, `Europe/Paris`)
-- **Fields:** none
+- **Fields:** none of its own
 - **Providers:** `timedatectl` (systemd), else the link `/etc/localtime`; zone data from `tzdata`
 
 ```fettle
@@ -124,9 +172,16 @@ line the name needs there with a `lineInFile`. `host.hostname` is a fact gathere
 connects, so it keeps the old name for the rest of that run. A name that is not dot-joined labels
 of letters, digits and `-`, at most 64 characters, is `E0300`.
 
+On FreeBSD the name at boot comes from rc's configuration: `/etc/rc.conf`, then
+`/etc/rc.conf.local`, then `rc.conf.d/hostname` under `/etc` and `/usr/local/etc`, the last one
+winning. Cloud images have an `/etc/rc.conf.d/hostname`, written at their first boot, so a name in
+`/etc/rc.conf` has no effect there. fettle writes the name in the file that decides, and in
+`/etc/rc.conf` when none names the host. A jail that may not set its own name must be named on its
+host.
+
 `timezone` makes `/etc/localtime` a link to the zone's file under `/usr/share/zoneinfo`, with
 `timedatectl set-timezone` on systemd (Debian, Ubuntu, the RHEL family) and `ln -sf` elsewhere
-(Alpine), and writes Debian's `/etc/timezone` where the host has one. A copy of the zone's file at
+(Alpine, FreeBSD), and writes Debian's `/etc/timezone` where the host has one. A copy of the zone's file at
 `/etc/localtime` is in sync. A zone the host's zone data does not hold cannot be planned. Alpine's
 images have no zone data at all: declare `package "tzdata"` before the zone, which then plans
 `(tzdata is not installed yet)` and is set in the same run. A zone's name that is not one is
@@ -135,7 +190,6 @@ images have no zone data at all: declare `package "tzdata"` before the zone, whi
 ## locale
 
 - **Title:** the locale (`en_CA.UTF-8`)
-- **Fields:** `default` (`false`; `true` makes it `LANG`), `present`
 - **Providers:** `/etc/locale.gen` and `locale-gen` (Debian, Ubuntu), a langpack (RHEL family), nothing (Alpine)
 
 A `locale` makes a locale available on the host; with `default = true` it is also the host's
@@ -150,6 +204,11 @@ locale "en_CA.UTF-8"
 locale "fr_CA.UTF-8"
 ```
 
+| Field | Type | Default | Required | Meaning |
+|---|---|---|---|---|
+| `default` | `bool` | `false` | no | `true` makes the locale the host's `LANG` as well |
+| `present` | `bool` | `true` | no | `false` removes the locale |
+
 A locale is there when `locale -a` lists it, which writes the character set in lower case without
 punctuation (`en_CA.utf8`); a `LANG` written either way is in sync. How it is made depends on the
 family:
@@ -159,6 +218,8 @@ family:
 | Debian, Ubuntu | a line of `/etc/locale.gen`, then `locale-gen` | the package `locales` |
 | RHEL, Fedora, Rocky, Alma | checked only: it comes with its language's package | `glibc-langpack-en` for every `en_*` |
 | Alpine | nothing to make: musl takes every name | none |
+
+A `locale` cannot be planned on other systems (openSUSE, Arch Linux, FreeBSD).
 
 On Debian and Ubuntu the locale's line in `/etc/locale.gen` is uncommented, or added with the
 character set `/usr/share/i18n/SUPPORTED` gives the name, and `locale-gen` runs; the change fails
@@ -196,8 +257,7 @@ A name that is not a locale's is `E0350`; `default = true` with `present = false
 
 ## mount
 
-- **Title:** the mount point
-- **Fields:** `src`, `fstype` (both needed unless `present = false`), `options` (`defaults`), `dump` (`0`), `passno` (`0`), `mounted` (`true`), `present`
+- **Title:** the mount point, an absolute path
 - **Providers:** `/etc/fstab`, `mount`, `umount`
 
 A `mount` is a mount point's line in `/etc/fstab`, and the file system mounted there:
@@ -210,8 +270,17 @@ mount "/data"
   passno = 2
 ```
 
-The line is `src path fstype options dump passno`, with `options` `defaults`, and `dump` and
-`passno` `0` when not given. Every uncommented line mounting at the path is replaced by it and the
+| Field | Type | Default | Required | Meaning |
+|---|---|---|---|---|
+| `src` | `string` | none | unless `present = false` | What is mounted: a device, `UUID=…`, a share |
+| `fstype` | `string` | none | unless `present = false` | The type of the file system |
+| `options` | `string` | `defaults` | no | The mount options, a comma between them |
+| `dump` | `int` | `0` | no | Whether `dump` backs it up |
+| `passno` | `int` | `0` | no | Its turn in the check at boot; `0` is none |
+| `mounted` | `bool` | `true` | no | `false` keeps the line and unmounts the file system |
+| `present` | `bool` | `true` | no | `false` removes the line and unmounts the file system |
+
+The line is `src path fstype options dump passno`. Every uncommented line mounting at the path is replaced by it and the
 other lines are kept in their order. Mounting makes the mount point; nothing is ever formatted, so
 the file system is made by hand or by a `command` before it. A mounted file system whose `options`
 change is remounted (`mount -o remount`); one whose `src` or `fstype` changes is unmounted and
@@ -230,11 +299,32 @@ point, a `directory` at it (the file system's top), and a mount below it. A file
 line is a `lineInFile "/etc/fstab"`. A mount point or a word of the line holding white space, `#`
 or `\`, a negative `dump` or `passno`, and `mounted = true` with `present = false` are `E0302`.
 
+### Mounts on FreeBSD
+
+The types and options are FreeBSD's own: `ufs`, `ext2fs`, `msdosfs`, `nullfs`; `failok` for Linux's
+`nofail`, `late` for `_netdev`. A Linux name cannot be planned, and the plan gives FreeBSD's name for
+it. The line gets `rw` where `options` says neither `rw` nor `ro`, as FreeBSD skips a line without
+one.
+
+The file system is mounted first and its line written after, because a line that cannot be mounted
+stops a FreeBSD host in single-user mode at its next start. Changed options are given to the mounted
+file system (`mount -u`) where its type takes them. Otherwise it is unmounted and mounted again,
+which the plan says; a `tmpfs` loses its files then.
+
+- A mount on a ZFS dataset other than the root's needs `late` among its `options`, as `/etc/fstab` is
+  mounted before ZFS's datasets.
+- A dataset that ZFS mounts by itself cannot be planned as a `mount`: set its `mountpoint` to
+  `legacy` first.
+- `passno` other than `0` needs an `fsck` for the type.
+- The root file system cannot be unmounted.
+- A jail mounts nothing from its `/etc/fstab`: declare the mount on the jail's host.
+
 ## reboot
 
 - **Title:** `if needed` or `on change`
-- **Fields:** none of its own; `timeout` is `10m`, `delay` `5s`; action `restart`
-- **Providers:** `systemctl reboot`, `openrc-shutdown`, else `reboot`
+- **Fields:** none of its own
+- **Actions:** `restart`
+- **Providers:** `systemctl reboot`, `openrc-shutdown`, FreeBSD's `shutdown -r now`, else `reboot`
 
 `reboot` restarts the host, waits for it to come back, connects again and goes on with the rest of
 the program. Its title says when:
@@ -285,9 +375,10 @@ there. A second apply does not restart it again.
 
 **The wait** lasts at most `timeout`, ten minutes unless set. Every `delay`, five seconds unless
 set, fettle makes the connection again: host key, login and `become`, with the passwords and
-passphrases it already has. The host is back once it runs another boot than before (the kernel's
-boot id), since a host that answers may be one still going down. Where systemd runs the host, its
-services have until the same `timeout` to finish starting. The host's facts are then gathered again
+passphrases it already has. The host is back once it runs another boot than before (Linux's boot id;
+on FreeBSD the boot time its kernel gave `/dev`, which setting the clock does not change), since a
+host that answers may be one still going down. Where systemd or FreeBSD's rc starts the host's
+services, they have until the same `timeout` to finish starting. The host's facts are then gathered again
 for the resources that follow; the program itself is not evaluated again.
 
 ```
@@ -331,33 +422,16 @@ group web
 - the machine fettle runs on, with `--local` or over SSH. Leave the resource out with
   `--skip 'reboot if needed'` and restart it yourself;
 - a login that does not become root;
-- a container whose first process is not an init, which only its manager can restart. One with an
-  init comes back if its manager is set to start it again;
+- a container whose first process is not an init, a FreeBSD jail among them, which only its manager
+  can restart. One with an init comes back if its manager is set to start it again;
 - for `if needed`, a RHEL family host without `needs-restarting`. Declare `package "dnf-utils"`
-  before the `reboot` (`dnf5-plugins` on Fedora 41 and later).
+  before the `reboot` (`dnf5-plugins` on Fedora 41 and later). An openSUSE or SLES host needs
+  zypper 1.14 or later.
 
 `fettle check` refuses any other title (E0540), `retries` (E0541), since the wait already tries
 until its `timeout`, and an `on change` with no `on` (E0542).
 
 ## SELinux: selinux, seboolean and sefcontext
-
-`selinux`:
-
-- **Title:** the mode: `enforcing`, `permissive` or `disabled`
-- **Fields:** `policy` (`SELINUXTYPE`, left as it is unless given)
-- **Providers:** `/etc/selinux/config` and `setenforce` (RHEL family, Fedora)
-
-`seboolean`:
-
-- **Title:** the boolean (`httpd_can_network_connect`)
-- **Fields:** `value` (`true`), `persistent` (`true`; kept for every boot)
-- **Providers:** `getsebool` and `setsebool`
-
-`sefcontext`:
-
-- **Title:** the expression of the paths (`/srv/web(/.*)?`)
-- **Fields:** `type` (needed unless `present = false`), `restore` (the path labelled again; the expression's root unless given), `present`
-- **Providers:** `semanage fcontext` and `restorecon`
 
 On the RHEL family and Fedora, SELinux's mode, the booleans of its policy and its file context
 rules are three kinds, Ansible's `selinux`, `seboolean` and `sefcontext`:
@@ -373,7 +447,16 @@ sefcontext "/srv/web(/.*)?"
   type = "httpd_sys_content_t"
 ```
 
-**`selinux`** writes the mode to `/etc/selinux/config`, keeping its comments, and sets the running
+### selinux
+
+- **Title:** the mode: `enforcing`, `permissive` or `disabled`
+- **Providers:** `/etc/selinux/config` and `setenforce` (RHEL family, Fedora)
+
+| Field | Type | Default | Required | Meaning |
+|---|---|---|---|---|
+| `policy` | `string` | none | no | The policy, `SELINUXTYPE`; left as the host has it unless given |
+
+`selinux` writes the mode to `/etc/selinux/config`, keeping its comments, and sets the running
 mode with `setenforce`; `policy = "targeted"` sets `SELINUXTYPE` as well. A change to or from
 `disabled` takes effect at the next boot, which the plan says (`enforcing -> disabled (from the
 next boot; permissive until then)`); a host being disabled runs permissive until then.
@@ -386,12 +469,33 @@ Until the host restarts, every apply's report notes `a reboot is required (SELin
 from the next boot, and permissive until then)`, and a [`reboot "if needed"`](#reboot) after it
 restarts the host for it.
 
-**`seboolean`** sets a boolean with `setsebool`: on unless `value = false`, and kept for every
+### seboolean
+
+- **Title:** the boolean (`httpd_can_network_connect`)
+- **Providers:** `getsebool` and `setsebool`
+
+| Field | Type | Default | Required | Meaning |
+|---|---|---|---|---|
+| `value` | `bool` | `true` | no | `false` turns the boolean off |
+| `persistent` | `bool` | `true` | no | `false` sets it until the next boot only |
+
+`seboolean` sets a boolean with `setsebool`: on unless `value = false`, and kept for every
 boot (`setsebool -P`) unless `persistent = false`. A boolean the policy does not have cannot be
 planned. With SELinux disabled, a boolean waits for a `selinux` that enables it and a
 `reboot "if needed"` before it.
 
-**`sefcontext`** adds the rule with `semanage fcontext`, or changes or deletes it, then labels the
+### sefcontext
+
+- **Title:** the expression of the paths (`/srv/web(/.*)?`)
+- **Providers:** `semanage fcontext` and `restorecon`
+
+| Field | Type | Default | Required | Meaning |
+|---|---|---|---|---|
+| `type` | `string` | none | unless `present = false` | The SELinux type of the paths |
+| `restore` | `path` | the expression's root | no | The path labelled again after a change of the rule |
+| `present` | `bool` | `true` | no | `false` removes the rule |
+
+`sefcontext` adds the rule with `semanage fcontext`, or changes or deletes it, then labels the
 files it covers again with `restorecon -R`. The path labelled is `restore` where given, else the
 root of the paths the expression covers: what it spells before its first part that matches more
 than itself, so `/srv/web(/.*)?` and `/srv/web/.*` label `/srv/web`, and `/srv/a.*` labels `/srv`.
@@ -399,8 +503,10 @@ An expression covering paths from `/` needs `restore`, as fettle never relabels 
 system unasked. A path not there yet is labelled by the rule when it is made.
 
 ```
-  + sefcontext /srv/web(/.*)?                        httpd_sys_content_t
+  + sefcontext /srv/web(/.*)?                       httpd_sys_content_t
 ```
+
+### Hosts without SELinux, and wrong values
 
 A host without SELinux (Debian, Ubuntu, Alpine, or a container whose image has no
 `/etc/selinux/config`) cannot plan any of them: `this host has no SELinux (no /etc/selinux/config):

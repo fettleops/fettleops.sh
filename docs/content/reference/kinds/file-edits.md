@@ -7,7 +7,6 @@ weight: 20
 ## lineInFile
 
 - **Title:** path and line
-- **Fields:** `line` (required), `replaces`, one of `insertAfter`, `insertBefore` and `atStart`, `validate`, `present`
 - **Providers:** POSIX shell and `awk`
 
 A `lineInFile` is one line of a file whose other lines are not the program's: a file a package
@@ -23,11 +22,22 @@ service "ssh"
   on root -> reload
 ```
 
+| Field | Type | Default | Required | Meaning |
+|---|---|---|---|---|
+| `line` | `string` | none | yes | The line, without a line break |
+| `replaces` | `string` | none | no | A [pattern](#patterns-of-whole-lines) for the lines this line takes the place of |
+| `insertAfter` | `string` | none | no | A pattern: a line added goes after the last line it matches |
+| `insertBefore` | `string` | none | no | A pattern: a line added goes before the last line it matches |
+| `atStart` | `bool` | `false` | no | A line added goes at the start of the file |
+| `validate` | `Command` | none | no | A command that [checks the new content](files.md#validate) before it is put in place |
+| `present` | `bool` | `true` | no | `false` removes the line, and the lines `replaces` matches |
+
 Without `replaces`, the file is as declared when any of its lines is the line, compared whole and
 byte for byte (a carriage return at a line's end set aside, so a CRLF file is matched); otherwise
 the line is added at the end, ending as the file's last line does. `present = false` removes every
-line that is the line. The changed file is staged beside the file with its owner, group and mode,
-checked by `validate`, and moved into place.
+line that is the line. The changed file is staged beside the file, checked by `validate`, and moved
+into place; it keeps the owner, the mode and [all else](files.md#what-a-replaced-file-keeps) the file
+had.
 
 A `lineInFile` never creates or removes its file. A line for a file that is not there cannot be
 planned (``there is no file `…` on the host, and a `lineInFile` does not create one``), unless
@@ -38,19 +48,15 @@ follows (declared before it, or put before it by `after` or a reference). Then t
 words or naming the resource that failed to make it. `present = false` with no file is as declared. A symlink is not edited through, and a
 directory or special file at the path cannot be planned.
 
-`replaces` is a POSIX extended regular expression for the lines the line takes the place of, read
-by the host's `awk` and matched against whole lines (fettle writes it as `^(…)$`), with no capture
-groups put back. With it, a line counts when it matches the pattern or is the line: the first such
-line becomes the line and the others are removed; with none, the line is added at the end; the line
-there once and nothing else matching is no change. With `present = false`, every line that is the
-line or matches the pattern is removed. `fettle check` refuses a pattern that is empty or whose
-parentheses, brackets or backslashes are not complete (`E0256`); one the host's `awk` refuses cannot
-be planned, saying what `awk` said.
+With `replaces`, a line counts when it matches the pattern or is the line: the first such line becomes
+the line and the others are removed; with none, the line is added at the end; the line there once and
+nothing else matching is no change. With `present = false`, every line that is the line or matches the
+pattern is removed.
 
 A line that is added goes after the last line matching `insertAfter`, before the last line matching
 `insertBefore`, at the start with `atStart = true`, and otherwise, or when no line matches, at the
-end. One of them at most is given (`E0262`), and the patterns are `replaces`' kind. A line already
-in the file, or one `replaces` matches, stays where it is.
+end. One of them at most is given (`E0262`). A line already in the file, or one `replaces` matches,
+stays where it is.
 
 ```fettle
 lineInFile "/etc/default/grub"
@@ -71,7 +77,6 @@ line comes after it.
 ## blockInFile
 
 - **Title:** path and name
-- **Fields:** `name` (required), `block` (needed unless `present = false`), `comment` (`"#"`), `commentEnd`, one of `insertAfter`, `insertBefore` and `atStart`, `validate`, `present`
 - **Providers:** POSIX shell and `awk`
 
 A `blockInFile` is a block of lines between two marker lines, Ansible's `blockinfile`:
@@ -88,15 +93,26 @@ service "ssh"
   on sftp -> reload
 ```
 
-Its markers are `# BEGIN fettle sftp` and `# END fettle sftp`: `comment` (`"#"`) begins them and
+| Field | Type | Default | Required | Meaning |
+|---|---|---|---|---|
+| `name` | `string` | none | yes | The block's name, in its markers; it tells the blocks of one file apart |
+| `block` | `string` | none | unless absent | The lines between the markers |
+| `comment` | `string` | `"#"` | no | What begins a marker line, to make it a comment in the file's syntax |
+| `commentEnd` | `string` | none | no | What ends a marker line, where a comment has an end |
+| `insertAfter` | `string` | none | no | A [pattern](#patterns-of-whole-lines): a block added goes after the last line it matches |
+| `insertBefore` | `string` | none | no | A pattern: a block added goes before the last line it matches |
+| `atStart` | `bool` | `false` | no | A block added goes at the start of the file |
+| `validate` | `Command` | none | no | A command that [checks the new content](files.md#validate) before it is put in place |
+| `present` | `bool` | `true` | no | `false` removes the block and its markers |
+
+Its markers are `# BEGIN fettle sftp` and `# END fettle sftp`: `comment` begins them and
 `commentEnd`, when given, ends them after a space (`comment = "<!--"`, `commentEnd = "-->"` in an
 XML file). A marker is a whole line, compared as a line is. `block` is a string, so `render(…)`
 makes one from a template; a line break at its end ends its last line, and `""` is the markers
 alone. The first block of the markers takes `block`'s lines and any later one is removed; with
 none, the markers and lines go after the last line matching `insertAfter`, before the last line
 matching `insertBefore`, at the start with `atStart = true`, or (by default, or when no line
-matches) at the end. A block already there is never moved. The patterns are `replaces`' kind
-(`E0256`), and one placement at most is given (`E0262`).
+matches) at the end. A block already there is never moved. One placement at most is given (`E0262`).
 
 `present = false` removes every block of the markers with its markers. A file whose markers do not
 pair up (a begin marker with no end marker after it, an end marker with none before it, two begin
@@ -113,7 +129,6 @@ block may make it, the plan shows the hunks of a diff (`block added`, `block cha
 ## replaceInFile
 
 - **Title:** path and pattern
-- **Fields:** `pattern` and `replacement` (both required), `onlyAfter`, `onlyBefore`, `validate`
 - **Providers:** POSIX shell and `cksum`
 
 A `replaceInFile` replaces every match of a pattern in a file, Ansible's `replace`. It is also how
@@ -129,7 +144,17 @@ service "ssh"
   on root -> reload
 ```
 
-`pattern` is a [regular expression](/reference/functions/) as `re"…"` and `replaceAll` read it,
+| Field | Type | Default | Required | Meaning |
+|---|---|---|---|---|
+| `pattern` | `regex` or `string` | none | yes | What is searched for |
+| `replacement` | `string` or function | none | yes | What each match becomes: a text, or a function of the pattern's groups |
+| `onlyAfter` | `regex` or `string` | none | no | Only what follows its first match is searched |
+| `onlyBefore` | `regex` or `string` | none | no | Only what precedes its first match, after that of `onlyAfter`, is searched |
+| `validate` | `Command` | none | no | A command that [checks the new content](files.md#validate) before it is put in place |
+
+It has no `present`: to take text out, replace it by `""`.
+
+`pattern` is a [regular expression](../functions.md) as `re"…"` and `replaceAll` read it,
 run on the control machine over the whole file: `^` and `$` match at each line's edges and `.`
 matches no line break, so `.*$` stops at a line's end and a pattern may span lines (`a\nb`).
 `replacement` is a string, written as it is, or a function with one parameter for each group, in
@@ -156,10 +181,40 @@ file, `validate` checks the staged file, and a path declared whole is `E0403`, a
 comes after the `lineInFile`s and `blockInFile`s of its path, which the host's `awk` edits first,
 so one of those declared after it is an error (`E0331`).
 
+A line or a block declared `present = false` is removed last, as every removal is, though it is
+declared first. The plan shows it as the replacements before it leave the file:
+
+```fettle
+blockInFile "/etc/app/sshd"
+  name = "old"
+  present = false
+
+replaceInFile "/etc/app/sshd"
+  pattern = re"^PermitRootLogin .*$"
+  replacement = "PermitRootLogin no"
+```
+
+```
+web1 (debian 12, arm64)
+  ~ replaceInFile /etc/app/sshd "^PermitRootLogin .*$"  2 matches replaced
+      @@ -3 +3 @@
+      -PermitRootLogin yes
+      +PermitRootLogin no
+      @@ -5 +5 @@
+      -PermitRootLogin yes
+      +PermitRootLogin no
+  ~ blockInFile /etc/app/sshd "old"                 block removed
+      @@ -2,3 +1,0 @@
+      -# BEGIN fettle old
+      -PermitRootLogin no
+      -# END fettle old
+```
+
+Such a line or block has the limits of a `replaceInFile`: a file of up to 16 MiB, in UTF-8.
+
 ## iniSetting
 
 - **Title:** path, section and option
-- **Fields:** `option` (required), `section`, `value`, `separator`, `validate`, `present`
 - **Providers:** POSIX shell and `cksum`
 
 An `iniSetting` is one option of one section of an INI file, Ansible's `ini_file`: `my.cnf`,
@@ -182,14 +237,16 @@ iniSetting "/etc/dnf/dnf.conf"
   value = "10"
 ```
 
-| Field | Default | Meaning |
-|---|---|---|
-| `option` | (required) | The option's name |
-| `section` | none | The section; none for the options before the first `[section]` header |
-| `value` | none | The value; none writes the option bare, as `skip-name-resolve` |
-| `separator` | the line's own | How the line joins option and value: `"="`, `" = "` |
-| `validate` | none | A command that checks the staged file, as a `file`'s does |
-| `present` | `true` | `false` removes the option from its section |
+| Field | Type | Default | Required | Meaning |
+|---|---|---|---|---|
+| `option` | `string` | none | yes | The option's name |
+| `section` | `string` | none | no | The section; none for the options before the first `[section]` header |
+| `value` | `string` | none | no | The value; none writes the option bare, as `skip-name-resolve` |
+| `separator` | `string` | the line's own | no | How the line joins option and value: `"="`, `" = "` |
+| `validate` | `Command` | none | no | A command that [checks the new content](files.md#validate) before it is put in place |
+| `present` | `bool` | `true` | no | `false` removes the option from its section |
+
+`value` is a string, so a number is written `"10"`.
 
 The first line of the option in its section is the setting's. A different value is replaced in
 place, and the line keeps its indent and its spacing (`user=mysql` stays without spaces) unless
@@ -216,3 +273,25 @@ on the control machine, and the step writes only while the file's `cksum` is the
 The settings and replacements of a path apply in the order declared, each planned on the text the
 ones before it leave, after its `lineInFile`s and `blockInFile`s (`E0331`). A setting never
 creates its file: a `file` with only a `mode` before it makes an empty one for it to fill.
+
+## Patterns of whole lines
+
+`replaces`, `insertAfter` and `insertBefore` are POSIX extended regular expressions, each written as a
+string and matched against a whole line: `GRUB_CMDLINE_LINUX=.*` matches the line that begins so, and
+`PermitRootLogin` only the line that is that word. A `^` at the start and a `$` at the end may be
+written and change nothing.
+
+| Written | Matches |
+|---|---|
+| `.`, `*`, `+`, `?`, `\|`, `(…)` | As in any extended regular expression |
+| `a{3}`, `a{2,}`, `a{0,4}` | A repetition, counted up to 255 |
+| `[a-z]`, `[^#]`, `[[:space:]]` | One character of a set, or one outside it |
+| `\s`, `\w`, `\d`, and `\S`, `\W`, `\D` | White space, a word's character, a digit, and their opposites |
+| `\.`, `\[`, `\{` | The character itself |
+
+The search runs in the host's `awk`. fettle reads the pattern itself first and sends it in a form that
+every `awk` reads alike, so a pattern matches the same lines on every host. `fettle check` refuses what
+no `awk` has or what they read differently (`E0256`): back-references such as `\1`, `\<` and `\b`, lazy
+repetitions such as `a+?`, an anchor in the middle, an empty pattern, and a bracket or parenthesis that
+is not closed. A pattern computed from the host's facts is held to the same rules when the host is
+planned. Nothing of a match can be put back into the line; a [`replaceInFile`](#replaceinfile) does that.

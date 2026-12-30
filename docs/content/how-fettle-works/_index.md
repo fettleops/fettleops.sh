@@ -184,15 +184,21 @@ Plan: 1 host; 0 to create, 1 to change, 0 to remove, 1 action.
 
 ## When a run is cut off {#interrupted}
 
-If fettle is killed or the connection drops, the way back is the same: run it again. What was
+An apply that loses its connection makes it again by itself, and waits up to ten minutes for a host
+that is away. The step at work goes on meanwhile, and fettle reads how it ended. If the host itself
+restarted, fettle plans it again and applies the new plan
+([a lost connection](../reference/plan-and-apply.md#a-lost-connection)).
+
+If fettle is killed, or the host did not come back in time, run the same command again. What was
 applied matches and is passed over, what was not is planned, and pending actions are still
 recorded.
 
 - A file is written beside its path and moved into place, so a cut-off run leaves the old file or
   the new one, never half of one.
-- The host's lock goes with the connection, so nothing needs unlocking.
-- A command already started on the host may go on running after fettle is gone. Look for it before
-  you apply again, since the lock no longer covers it.
+- The host lets the lock of a killed apply go by itself, so nothing needs unlocking
+  ([one apply at a time](../reference/plan-and-apply.md#lease)).
+- A command already started on the host goes on after fettle is gone, until it ends or its `timeout`
+  runs out. The next apply waits for it and says how it ended.
 
 ## Where to go next
 

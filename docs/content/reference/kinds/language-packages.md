@@ -7,7 +7,6 @@ weight: 40
 ## venv
 
 - **Title:** path
-- **Fields:** `packages` (names for pip), `requirements` (a file on the host), `python` (`python3`), `owner`, `group`, `present`
 - **Providers:** Python 3.8 or later with `venv`, and `pip`
 
 A `venv` is a Python virtual environment at its path with what pip installs into it. List the
@@ -20,6 +19,17 @@ venv "/srv/app/venv"
   packages = ["gunicorn==23.0.0", "uvicorn[standard]", "django>=5,<6"]
   owner = "app"
 ```
+
+| Field | Type | Default | Required | Meaning |
+|---|---|---|---|---|
+| `packages` | `[string]` | none | no | The packages pip installs, each a name with its extras and versions |
+| `requirements` | `path` | none | no | A requirements file on the host, whose packages pip installs too |
+| `python` | `string` | `"python3"` | no | The command or absolute path of the Python the environment is made with |
+| `owner` | `string` | see [who runs pip](#who-runs-pip) | no | The owner of the environment, and the account pip runs as |
+| `group` | `string` | as it is | no | The group of the whole environment |
+| `present` | `bool` | `true` | no | `false` removes the environment |
+
+With neither `packages` nor `requirements` the environment holds only what Python itself puts in it.
 
 Or name the requirements file of the application, which lies on the host: in a checkout, or put
 there by a `file`. The service restarts when anything in the environment changes:
@@ -46,13 +56,17 @@ service "app"
  > service app restart (venv /srv/app/venv)
 ```
 
-**What the plan compares.** The environment's own Python reads what is installed, with no network.
+### What the plan compares
+
+The environment's own Python reads what is installed, with no network.
 Names, versions and extras compare as pip compares them: `Flask_Login` is `flask-login`, `1.0` is
 `1.0.0`, and `uvicorn[standard]` is met once the packages of the extra are there. A requirement with
 no version is met by any: pin versions, as a newer release on PyPI never shows in a plan. The plan
 names at most five packages and counts the rest.
 
-**When the requirements file changes.** The environment keeps the SHA-256 of the file, and of those
+### When the requirements file changes
+
+The environment keeps the SHA-256 of the file, and of those
 it includes with `-r` and `-c`, in `.fettle`. Another hash installs again, and so does a listed
 package that someone removed by hand. Lines that name a URL, a path or a git repository are
 followed by that hash alone. A package no longer listed stays installed, as with
@@ -60,7 +74,9 @@ followed by that hash alone. A package no longer listed stays installed, as with
 file before the environment changes one of those files in the same run, the plan says the
 environment changes, or `*` may change ([what a change brings along](../plan-and-apply.md#what-a-change-brings-along)).
 
-**Who runs pip.** Packages run code when they are installed, so pip runs as `owner`, to whom the
+### Who runs pip
+
+Packages run code when they are installed, so pip runs as `owner`, to whom the
 environment belongs. Without `owner` it is the account the environment belongs to already, or for
 a new one the owner of the directory it is made in. Use `owner = "root"` for an environment its
 service must not be able to change; pip then runs as root. The account must be able to read the
@@ -68,24 +84,13 @@ requirements file. A private index is set in that account's `~/.config/pip/pip.c
 account in `/etc/pip.conf`; declare it as a `file`, with a password in it as a `secret`. pip's
 cache is the account's, or a temporary directory for an account with no home of its own.
 
-**What makes it.** `python` is the command or path of the Python to use (`python = "python3.12"`).
+### The Python it is made with
+
+`python` is the command or path of the Python to use (`python = "python3.12"`).
 On Debian and Ubuntu it needs the package `python3-venv` (`python3.12-venv`), on the RHEL family and
 Fedora `python3` (`python3.12`), on Alpine `python3`. A host without it cannot be planned unless a
 package still to apply comes before, and the message names the package. Python 3.8 is the oldest a
 `venv` takes: RHEL 8's `python3` is 3.6, so install `python3.12` there and name it.
-
-**Where to put it under SELinux.** On Fedora and the RHEL family, SELinux does not let systemd start
-a program that lies under `/srv`: the service fails with `status=203/EXEC` and `Permission denied`.
-Make the environment of a service under `/opt`, where programs may run. The application itself can
-stay in `/srv`:
-
-```fettle
-val env = venv "/opt/app"
-  requirements = "/srv/app/requirements.txt"
-  owner = "app"
-```
-
-The unit then runs `/opt/app/bin/gunicorn`, with `WorkingDirectory=/srv/app`.
 
 The environment is made anew, with all its packages, when its Python is gone or is another version
 than it was made with (after a release upgrade, say), or when `python` names another version:
@@ -105,7 +110,24 @@ directory above it must be there. A path that holds other files cannot be planne
 In `packages`, anything but a name with extras and versions is `E0550`; the same package twice is
 `E0551`. URLs, paths, options and conditions belong in a requirements file.
 
-**Not into the system's Python.** fettle has no field for that: pip would change the packages that
+### Where to put it under SELinux
+
+On Fedora and the RHEL family, SELinux does not let systemd start
+a program that lies under `/srv`: the service fails with `status=203/EXEC` and `Permission denied`.
+Make the environment of a service under `/opt`, where programs may run. The application itself can
+stay in `/srv`:
+
+```fettle
+val env = venv "/opt/app"
+  requirements = "/srv/app/requirements.txt"
+  owner = "app"
+```
+
+The unit then runs `/opt/app/bin/gunicorn`, with `WorkingDirectory=/srv/app`.
+
+### Not into the system's Python
+
+fettle has no field for that: pip would change the packages that
 the system's own programs use. Debian 12, Ubuntu 23.04, Alpine 3.19 and later refuse it themselves
 (`externally-managed-environment`). Install the distribution's package (`package "python3-requests"`), or
 make a `venv`; a tool gets one of its own, with a `symlink` to its command:
@@ -118,7 +140,9 @@ symlink "/usr/local/bin/http"
   target = "/opt/httpie/bin/http"
 ```
 
-**Other Python tools.** A `command` installs with Poetry or uv. This one runs when the checkout
+### Other Python tools
+
+A `command` installs with Poetry or uv. This one runs when the checkout
 changes:
 
 ```fettle
@@ -135,7 +159,6 @@ command "uv sync"
 ## nodeModules
 
 - **Title:** the project's directory
-- **Fields:** `dev` (`true`), `owner`, `present`
 - **Providers:** `npm ci`
 
 `nodeModules` installs the dependencies of a Node.js project from its lock file, with `npm ci`. Its
@@ -156,6 +179,12 @@ val deps = nodeModules "/srv/app"
 service "app"
   on deps -> restart
 ```
+
+| Field | Type | Default | Required | Meaning |
+|---|---|---|---|---|
+| `dev` | `bool` | `true` | no | Whether the development dependencies are installed too |
+| `owner` | `string` | the owner of the project's directory | no | The owner of `node_modules`, and the account npm runs as |
+| `present` | `bool` | `true` | no | `false` removes `node_modules` |
 
 The lock file is `npm-shrinkwrap.json` if there is one, else `package-lock.json`. A project without
 either cannot be planned: `npm install` writes the lock file, and you commit it. `dev = false`
@@ -193,7 +222,9 @@ command "build the app"
   on deps -> run
 ```
 
-**Yarn and pnpm.** A `command` installs with them when the checkout changes:
+### Yarn and pnpm
+
+A `command` installs with them when the checkout changes:
 
 ```fettle
 val app = gitCheckout "/srv/app"
@@ -209,7 +240,6 @@ command "pnpm install"
 ## npmPackage
 
 - **Title:** name
-- **Fields:** `version` (exact or `latest`), `present`
 - **Providers:** `npm install --global`
 
 An `npmPackage` is a command that npm installs for the whole host:
@@ -223,6 +253,11 @@ npmPackage "pm2"
 npmPackage "@angular/cli"
   version = "latest"
 ```
+
+| Field | Type | Default | Required | Meaning |
+|---|---|---|---|---|
+| `version` | `string` | none | no | One exact version, or `"latest"` for the newest in the registry |
+| `present` | `bool` | `true` | no | `false` removes the package |
 
 Without `version`, any version installed will do, and no network is needed to plan. An exact version
 is compared with the one installed. For `latest` the plan asks the registry, so the plan shows the
@@ -242,7 +277,9 @@ manager such as nvm put in a user's home is not used, as it is not on the host's
 An `npmPackage` comes after `package "npm"` and any package whose name begins with `nodejs`. An
 install that was cut short is found by the next plan. `present = false` removes the package.
 
-**Gems, Composer and others.** A `command` with a guard installs what has no kind:
+### Gems, Composer and others
+
+A `command` with a guard installs what has no kind:
 
 ```fettle
 command "bundler"
