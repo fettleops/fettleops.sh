@@ -1396,6 +1396,7 @@ reports the same mistake first, as [E0201](#e0201) or [E0236](#e0236).
 ## Resources {#resources}
 
 What a resource's block may hold, and how resources refer to one another. See
+[resource kinds](kinds/_index.md) and
 [plan and apply](plan-and-apply.md).
 
 ### E0202: an unknown field or method {#e0202}

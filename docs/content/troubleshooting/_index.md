@@ -181,9 +181,9 @@ The name differs between distributions, or the package is in a repository the ho
 
 - Look for the name the host's distribution uses.
 - If the package needs another repository, declare it before the package, with
-  [`aptRepository` or `rpmRepository`](../reference/plan-and-apply.md#aptrepository-and-rpmrepository).
+  [`aptRepository` or `rpmRepository`](../reference/kinds/system-packages.md#aptrepository-and-rpmrepository).
 - On Arch Linux only `upgrade "full"` refreshes the index: declare one
-  [before the package](../reference/plan-and-apply.md#packages-on-arch-linux).
+  [before the package](../reference/kinds/system-packages.md#packages-on-arch-linux).
 
 ``there is no version `2.6.0` of package `caddy` in the host's repositories`` is the same for an exact
 `version`. Name one the repositories hold.
@@ -199,7 +199,7 @@ The name differs between distributions, or the package is in a repository the ho
 The program a guard runs is not on the host, and nothing earlier in the order may install it. Declare
 the `package` that has it before this resource. The plan then shows `(consul is not installed yet)`,
 and the guard runs at its turn in the apply. See
-[guards](../reference/plan-and-apply.md#guards-on-every-resource).
+[guards](../reference/kinds/_index.md#guards-on-every-resource).
 
 ### `the vault … cannot be opened` {#vault}
 
@@ -233,7 +233,7 @@ does not hold. The error is printed above the plan with its code: look that up i
 
 A `command` marked `!` runs on every apply, because it says `always = true`. fettle cannot see what a
 script does, so say when it is done instead, with `creates`, `removes`, `unless` or `onlyIf`.
-See [command](../reference/plan-and-apply.md#command).
+See [command](../reference/kinds/commands.md#command).
 
 One that has a guard and still comes back as `>` has not met it: the file `creates` names is not made,
 or the `unless` command still fails after a run. Try the guard on the host with
@@ -259,8 +259,8 @@ file on the host is as it was. A command that handles a secret shows none of its
 hand on the host to see why it fails.
 
 A command that succeeds with a status other than 0 is listed in `okStatus`; see
-[command](../reference/plan-and-apply.md#command). One that fails for a passing reason can be tried
-again with [`retries`](../reference/plan-and-apply.md#waitfor-retries-and-delay).
+[command](../reference/kinds/commands.md#command). One that fails for a passing reason can be tried
+again with [`retries`](../reference/kinds/_index.md#retries-and-delay).
 
 ### `skipped` {#skipped}
 
@@ -355,7 +355,7 @@ A `waitFor` gave up, and the host stops there. The end of the message is what th
 | `no such path` | What was to make the file. |
 
 If the service only starts slowly, raise the `waitFor`'s `timeout`. See
-[waitFor](../reference/plan-and-apply.md#waitfor-retries-and-delay).
+[waitFor](../reference/kinds/commands.md#waitfor).
 
 ### `did not come back from its reboot` {#reboot}
 
@@ -366,7 +366,7 @@ timed out: web1 reboot if needed (site.fettle:4:3): web1 did not come back from
 
 The end of the message is the last try to connect. Look at the host's console. If it is only slow to
 start, raise the `timeout` of the `reboot`. The next apply does not restart a host that has restarted
-since. See [reboot](../reference/plan-and-apply.md#reboot).
+since. See [reboot](../reference/kinds/system.md#reboot).
 
 ### `it was not run: more hosts failed than the run allows` {#not-run}
 

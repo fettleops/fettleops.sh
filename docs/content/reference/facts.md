@@ -224,7 +224,7 @@ role certs()
 The read is a script fettle writes itself, using `test`,
 `readlink`, `stat`, `ls` and a checksum tool, so a plan stays read-only on the host by construction.
 To decide by a command's result, put `unless` or `onlyIf` on the resource
-([guards](/reference/plan-and-apply/#guards-on-every-resource)).
+([guards](/reference/kinds/#guards-on-every-resource)).
 
 ### Files are read before the apply
 

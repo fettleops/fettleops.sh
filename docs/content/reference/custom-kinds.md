@@ -5,7 +5,7 @@ weight: 35
 ---
 
 A program declares a resource kind of its own with `kind` where no
-[built-in kind](/reference/plan-and-apply/#resource-kinds) covers the thing to manage:
+[built-in kind](/reference/kinds/) covers the thing to manage:
 
 ```fettle
 kind gitConfig(key: string, value: string)
@@ -23,7 +23,7 @@ role tools()
 
 The first parameter is the title, a `string` or a `path`; the others are the resource's fields,
 required unless they have a default. Every resource of the kind also takes the fields
-[every kind takes](/reference/plan-and-apply/#resource-kinds) (`timeout`, `retries`, `delay`,
+[every kind takes](/reference/kinds/#fields-every-kind-takes) (`timeout`, `retries`, `delay`,
 `unless`, `onlyIf` and `mayFail`) and `after`, and may be the source of another resource's `on … -> action`. A reference to one
 (`val g = gitConfig "…"`) reads its parameters as fields (`g.value`).
 
