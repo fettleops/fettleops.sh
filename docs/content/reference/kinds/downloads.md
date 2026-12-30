@@ -7,8 +7,7 @@ weight: 50
 ## download
 
 - **Title:** path
-- **Fields:** `url` (required), `sha256` or `sha256From` (one of them), `owner`, `group`, `mode`
-- **Providers:** `curl` or `wget`
+- **Providers:** `curl` or `wget`; on FreeBSD also [`fetch`](#fetching-on-freebsd)
 
 A `download` is one file fetched from `url` (`https`, `http`, `ftp` or `file`) to its path, and
 checked against a SHA-256 before it takes the path's place:
@@ -20,11 +19,22 @@ download "/usr/local/bin/caddy"
   mode = 0o755
 ```
 
-The host fetches it with `curl` or `wget` into a temporary file beside its path, hashes it, sets its
-`owner`, `group` and `mode` (0644 when not declared), and only then moves it over the path, so a
-file whose hash does not match leaves the path as it was. A file already there with the declared
-hash is not fetched again. `sha256` is 64 hexadecimal digits in either case; anything else written
-out is `E0275` at `fettle check`.
+| Field | Type | Default | Required | Meaning |
+|---|---|---|---|---|
+| `url` | `string` | none | yes | Where the host fetches the file from: an `https`, `http`, `ftp` or `file` URL |
+| `sha256` | `string` | none | this or `sha256From` | The SHA-256 the file must have, 64 hexadecimal digits in either case |
+| `sha256From` | `string` | none | this or `sha256` | The `https://` URL of a checksum file to read the SHA-256 from |
+| `owner` | `string` | as it is | no | The owner. A new file belongs to the account fettle applies as, root with `become` |
+| `group` | `string` | as it is | no | The group. A new file has the group of the account fettle applies as |
+| `mode` | `mode` | as it is | no | The permissions, in octal. A new file is 0644 |
+
+It has no `present`: to remove the file, declare a `file` at its path with `present = false`.
+
+The host fetches the file into a temporary one beside its path, hashes it, sets its `owner`, `group`
+and `mode`, and only then moves it over the path, so a file whose hash does not match leaves the path
+as it was. A file already there with the declared hash is not fetched again; one that is replaced
+[keeps what the program does not declare](files.md#what-a-replaced-file-keeps). A `sha256` written
+out as anything but 64 hexadecimal digits is `E0275` at `fettle check`.
 
 A release that publishes its checksums can be checked against them instead, with `sha256From`
 naming the checksum file:
@@ -54,11 +64,23 @@ certificate, and whoever can publish there, to say what the file must be. A `sha
 program pins the file itself and is the stronger form; `sha256From` suits a version that moves with
 a variable. A download declares one of the two: neither is `E0245`, both `E0442`.
 
+### Fetching on FreeBSD
+
+A FreeBSD host with neither `curl` nor `wget` fetches a `download` or an `archive` with `fetch` from the
+base system, so nothing needs to be installed first. A URL that `fetch` cannot take as the other two do
+cannot be planned, and the plan says why:
+
+- a user name or a password in the URL, which `fetch` would show in the process list;
+- a `%` or `#` in an `ftp://` or `file://` URL;
+- a host in letters other than ASCII, or an IPv6 address with a zone.
+
+Install `curl` for those. Certificates are checked against the roots that `certctl` keeps in `/etc/ssl`.
+
 ## archive
 
 - **Title:** path (the kept archive)
-- **Fields:** `url` or `source`, `sha256`, `into` (both required), `creates`, `owner`, `group`, `stripComponents` (`0`)
-- **Providers:** `tar` with `gzip`, `xzcat` or `bzip2`, or `unzip`; `curl` or `wget` for a `url`
+- **Providers:** `tar` with `gzip`, `xzcat` or `bzip2`, or `unzip`; `curl` or `wget` for a `url`, on
+  FreeBSD also [`fetch`](#fetching-on-freebsd)
 
 An `archive` is titled by where the archive is kept on the host; its format is that path's suffix
 (`.tar.gz`/`.tgz`, `.tar.xz`/`.txz`, `.tar.bz2`/`.tbz2`/`.tbz`, `.tar`, `.zip`):
@@ -74,13 +96,26 @@ archive "/srv/dl/app-1.2.tar.gz"
   stripComponents = 1
 ```
 
+| Field | Type | Default | Required | Meaning |
+|---|---|---|---|---|
+| `url` | `string` | none | this or `source` | Where the host fetches the archive from: an `https`, `http`, `ftp` or `file` URL |
+| `source` | path | none | this or `url` | The archive as a [file of the project](files.md#files-of-the-project), uploaded to the host |
+| `sha256` | `string` | none | yes | The SHA-256 the archive must have, 64 hexadecimal digits in either case |
+| `into` | `path` | none | yes | The directory on the host it is unpacked into, made when it is missing |
+| `creates` | `path` | none | no | A path the archive makes: while it is missing, the archive is unpacked again |
+| `owner` | `string` | the archive's | no | The owner of everything unpacked |
+| `group` | `string` | the archive's | no | The group of everything unpacked |
+| `stripComponents` | `int` | `0` | no | How many leading path components to drop from each entry, 0 or more (`E0257`) |
+
+The owners the archive records are kept only when fettle applies as root. Modes are the archive's; there
+is no field for them. A kept archive that is new has mode 0644. An `archive` has no `present`.
+
 The archive is fetched (or, with `source = "files/app-1.2.tar.gz"` in place of `url`, uploaded from
 [the project](files.md#files-of-the-project)) beside its path, checked
 against `sha256` before anything is unpacked, unpacked into `into` (made if missing), and only then
-kept at its path, which is how a second apply knows there is nothing to do. `sha256` is 64
-hexadecimal digits in either case, as for a `download`; anything else written out is `E0275` at
-`fettle check`. When `into` is empty or `creates` is missing it is unpacked again from the kept
-archive, without fetching; a new `sha256` unpacks over the tree, and files the old archive left
+kept at its path, which is how a second apply knows there is nothing to do. A `source` whose SHA-256
+is another cannot be planned. When `into` is empty or `creates` is missing it is unpacked again from
+the kept archive, without fetching; a new `sha256` unpacks over the tree, and files the old archive left
 stay. A host without the tool a format needs plans the archive with `(unzip is not installed yet)`,
 and the apply stops naming the package.
 
@@ -96,7 +131,6 @@ fetching it; a strip other than 0 is recorded in a file beside the kept archive,
 ## gitCheckout
 
 - **Title:** path
-- **Fields:** `repo` (required); one of `revision` (a full commit SHA-1), `branch` or `tag`; `update` (`true`), `owner`, `group`, `depth`, `present`
 - **Providers:** `git`
 
 A `gitCheckout` is a git working tree at one commit, pinned or followed:
@@ -110,6 +144,18 @@ gitCheckout "/srv/app"
   owner = "app"
   depth = 1
 ```
+
+| Field | Type | Default | Required | Meaning |
+|---|---|---|---|---|
+| `repo` | `string` | none | yes | The repository's URL, or its address for SSH (`git@github.com:example/app.git`) |
+| `revision` | `string` | none | one of three | The commit to check out, by its full SHA-1 |
+| `branch` | `string` | none | one of three | The branch to follow |
+| `tag` | `string` | none | one of three | The tag to follow |
+| `update` | `bool` | `true` | no | `false` leaves a checkout that is there at its commit |
+| `owner` | `string` | as it is | no | The owner of the tree, and the account git runs as. Without it git runs as the account fettle applies as, root with `become` |
+| `group` | `string` | as it is | no | The group of the whole tree |
+| `depth` | `int` | none | no | How many commits of the history to fetch, 1 or more; without it, all of them |
+| `present` | `bool` | `true` | no | `false` removes the checkout, when it holds no work of its own |
 
 `revision` is the commit's full 40-digit SHA-1, so every run checks out the same tree; anything
 else is `E0265` at `fettle check`. To follow a branch, write `branch` instead; a tag, `tag`.
