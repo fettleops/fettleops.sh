@@ -28,28 +28,51 @@ role postgres()
 | `host.name`, `host.address` | `string` | The host's name in the inventory, and the address after its `at` |
 | `host.vars` | the group's type | Its variables, the group's defaults under its own |
 | `host.os` | `Os` | `Linux`, `Darwin` or `FreeBsd` |
-| `host.distro` | `Distro` | `Debian(12)`, `Ubuntu("24.04")`, `Fedora(42)`, `Rhel(9)` (Rocky Linux, AlmaLinux and CentOS too), `Alpine("3.20")`, `Suse("16.0")` (openSUSE Leap and Tumbleweed, and SLES), `Arch` (Arch Linux ARM too), `Macos("15.6")` or `Other("<id>")`, which FreeBSD is: `Other("freebsd")` |
-| `host.codename` | `string?` | The release's codename: `bookworm` on Debian 12, `noble` on Ubuntu 24.04; `none` on Fedora, RHEL, Alpine, openSUSE, Arch and macOS, which have none |
+| `host.distro` | `Distro` | `Debian(12)`, `Ubuntu("24.04")`, `Fedora(42)`, `Rhel(9)` (Rocky Linux, AlmaLinux and CentOS too), `Alpine("3.20")`, `Suse("16.0")` (openSUSE Leap and Tumbleweed, and SLES), `Arch` (Arch Linux ARM too), `Macos("15.6")` or [`Other("<id>")`](#other-systems) for every other, FreeBSD among them: `Other("freebsd")` |
+| `host.codename` | `string?` | The release's codename: `bookworm` on Debian 12, `noble` on Ubuntu 24.04; `none` on Fedora, RHEL, Alpine, openSUSE, Arch, FreeBSD and macOS, which have none |
 | `host.kernel` | `string` | The kernel's release, as `uname -r` prints it |
 | `host.arch` | `Cpu` | `Amd64` or `Arm64` |
-| `host.init` | `Init` | `Systemd`, `OpenRc`, `Launchd` or `NoInit` |
+| `host.init` | `Init` | `Systemd`, `OpenRc`, `Launchd`, `BsdRc` (FreeBSD's rc) or `NoInit` |
 | `host.cpus` | `int` | Processors online |
 | `host.memory`, `host.swap` | `size` | Memory, and swap space, 0 where there is none. On macOS, which makes swap as it needs it, `swap` is always 0 |
 | `host.hostname` | `string` | The name the host gives itself |
 | `host.user`, `host.root` | `string`, `bool` | The account resources are applied as, and whether it is root |
 | `host.login` | `string` | The account fettle logs in as |
 | `host.vm` | `string?` | The hypervisor the host is a guest of, or `none` on hardware |
-| `host.container` | `string?` | The container the host is, or `none` |
+| `host.container` | `string?` | The container the host is, a FreeBSD jail included, or `none` |
 
 `vm` and `container` use the names `systemd-detect-virt` prints: `kvm`, `qemu`, `vmware`,
-`microsoft`, `oracle` (VirtualBox), `xen`, `amazon`, `google`, `apple`; `docker`, `podman`, `lxc`,
-`systemd-nspawn`, `wsl`. A container on a virtual machine has both. Where that program is not
-installed, as on Alpine, fettle reads the firmware's vendor and product and the files container
-managers leave, and a guest it cannot name is `vm-other`.
+`microsoft`, `oracle` (VirtualBox), `xen`, `bhyve`, `amazon`, `google`, `apple`; `docker`, `podman`,
+`lxc`, `systemd-nspawn`, `wsl`; and `jail`. A container on a virtual machine has both. Where that
+program is not installed, as on Alpine, fettle reads the firmware's vendor and product and the files
+container managers leave, and a guest it cannot name is `vm-other`. On FreeBSD both are what its
+kernel says.
+
+A FreeBSD jail made for one program, without the system's rc scripts (`/etc/rc.subr`), has `NoInit`
+as its `init`.
+
+### Systems fettle does not know by name {#other-systems}
+
+A Linux system that is none of the named ones is `Other` with the `ID` of its `/etc/os-release`:
+CloudLinux is `Other("cloudlinux")`, Linux Mint `Other("linuxmint")`. fettle manages its packages with
+the tools of the system it is made from, but the program is not told which that is, since the names
+and versions of packages may differ. A role that supports such a system names it:
+
+```fettle
+role webServer()
+  assert host.distro is Rhel(9) || host.distro is Other("cloudlinux")
+  package "nginx"
+```
+
+See [systems made from another](supported-systems.md#derivatives).
+
+### Codenames
 
 Debian's and Ubuntu's repositories, and those of vendors such as Docker, are laid out by
-codename. `codename` is `VERSION_CODENAME` from `/etc/os-release`, so a role that adds such a
-repository reads it there rather than mapping versions to names itself:
+codename. `codename` is the one `/etc/os-release` gives, so a role that adds such a repository reads it
+there rather than mapping versions to names itself. On a system made from Ubuntu or Debian it is the
+codename of that Ubuntu or Debian release, where the file has it: `noble`, not `zena`, on Linux Mint
+22.3.
 
 ```fettle
 role docker(keySha256: string)
@@ -117,15 +140,27 @@ A `HostMount` has `path`, `device` (`/dev/sda1`), `fstype` (`ext4`), `size` and 
 ordinary user can still fill. Reading a mount the host does not have is [E0492](errors.md#e0492), which lists those it
 has; `host.mounts.contains("/data")` asks first.
 
-Only file systems on the host's own disks are there, and whatever is at `/`. Network file systems
-are left out, because asking a server that does not answer for its size would hang the run; so are
-`tmpfs` and the kernel's own, snap images, and what Docker, containerd, Podman and Kubernetes mount
-for their containers. A mount the account may not look into is left out too.
+Only file systems on the host's own disks are there, ZFS datasets among them, and whatever is at `/`.
+Network file systems are left out, because asking a server that does not answer for its size would
+hang the run; so are `tmpfs` and the kernel's own, snap images, and what Docker, containerd, Podman
+and Kubernetes mount for their containers. A mount the account may not look into is left out too.
+
+### ZFS datasets {#zfs}
+
+On Linux, FreeBSD and macOS each mounted dataset is a mount of its own. Its `device` is the dataset's
+name (`zroot/ROOT/default`) and its `fstype` is `zfs`.
+
+- `free` is what the dataset may still take from its pool, so datasets of one pool show the same space.
+  Do not add them up.
+- `size` is what the dataset holds and what is free to it together. It is not a fixed size: it moves
+  as any dataset of the pool fills.
+- The snapshots ZFS mounts by itself under `.zfs/snapshot` are left out.
 
 ### `free` changes between runs {#free}
 
 Use `free` in an `assert` or an `if`, as above. Written into a file, it
-changes the file at every run, and the plan never comes out clean. `size` is safe there.
+changes the file at every run, and the plan never comes out clean. `size` is safe there, except on
+ZFS.
 
 ## Packages
 
@@ -224,7 +259,7 @@ role certs()
 The read is a script fettle writes itself, using `test`,
 `readlink`, `stat`, `ls` and a checksum tool, so a plan stays read-only on the host by construction.
 To decide by a command's result, put `unless` or `onlyIf` on the resource
-([guards](/reference/plan-and-apply/#guards-on-every-resource)).
+([guards](/reference/kinds/#guards-on-every-resource)).
 
 ### Files are read before the apply
 

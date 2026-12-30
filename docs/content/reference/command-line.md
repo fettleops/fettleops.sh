@@ -9,8 +9,8 @@ weight: 10
 ```
 fettle check [<vault options>] [dir]
 fettle fmt [--check] [files or directories…]
-fettle graph --facts <fixture.json> --host <name> [--ssh-config f]
-    [<vault options>] [dir]
+fettle graph --facts <fixture.json> [--facts <host>=<fixture.json>]...
+    --host <name> [--ssh-config f] [<vault options>] [dir]
 fettle roles [dir]
 fettle facts --local [--json]
 fettle facts <host> [--json] [--dir d] [--ssh-config f] [--known-hosts f]
@@ -283,6 +283,7 @@ fettle graph --facts debian12.json --host web1 .
 | Option | Meaning |
 |---|---|
 | `--facts <fixture.json>` | Required: the facts, as `fettle facts --json` writes them |
+| `--facts <host>=<fixture.json>` | The facts of another host of the inventory whose [`at` block](at-blocks.md#graph) reads them; may be given for each. A file with `=` in its name is given with a directory, as `./a=b.json` |
 | `--host <name>` | Required: the host of the inventory to evaluate the program for |
 | `--ssh-config <f>` | The SSH configuration `host.login` is read from (`~/.ssh/config`) |
 

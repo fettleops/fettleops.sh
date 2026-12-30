@@ -23,7 +23,9 @@ Nothing is installed on the machines fettle manages. Each needs:
 - `sshd`, and an account you can log in to with a key;
 - a POSIX shell;
 - `sudo` without a password for that account, for changes that need root. With a password, or with
-  doas, see [running as root](../reference/reaching-a-host.md#running-as-root-become).
+  doas or su, see [running as root](../reference/reaching-a-host.md#running-as-root-become).
+
+[Supported systems](../reference/supported-systems.md) lists the distributions fettle is tested on.
 
 ### Building from source
 
@@ -188,5 +190,6 @@ the [security model](../security-model/_index.md) what fettle does with your acc
 [examples](../examples/_index.md) are whole programs for a real server. If you know Ansible,
 [coming from Ansible](../coming-from-ansible/_index.md) maps its terms to fettle's.
 
-The [command line](/reference/command-line/) lists every command. [Plan and
-apply](/reference/plan-and-apply/) has the resource kinds and how a run orders and applies them.
+The [command line](/reference/command-line/) lists every command. [Resource
+kinds](/reference/kinds/) says what each kind manages, and [plan and apply](/reference/plan-and-apply/)
+how a run orders and applies resources.

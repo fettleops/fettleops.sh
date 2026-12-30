@@ -11,21 +11,40 @@ does with that access, and [where its protection ends](#limits).
 
 ## What is on a host
 
-No agent, daemon or runtime is installed. A host needs `sshd`, a POSIX shell, and `sudo` or `doas`
-if you do not log in as root. fettle opens one SSH session per host and runs `sh` scripts on it;
-nothing keeps running after a normal run.
+No agent, daemon or runtime is installed. A host needs `sshd`, a POSIX shell, and `sudo`, `doas` or
+`su` if you do not log in as root. fettle opens an SSH session per host, and a second one that holds
+the lock during an `apply`, and runs `sh` scripts on them; nothing keeps running after a normal run.
 
 What it keeps there is small:
 
 | Path | Mode | What it is |
 |---|---|---|
-| `/var/lib/fettle/lock` | 0644 | the lock an apply holds, with the machine name, process id and start time of the last one |
+| `/var/lib/fettle/lock`, `lock.gate` | 0644 | the lock an apply holds, with the machine name, process id and start time of the last one, and an empty file beside it |
 | `/var/lib/fettle/pending` | 0600 | actions still owed after a failed run, by resource name; absent when there are none |
+| `/var/lib/fettle/step.id` | 0600 | a random name for the last step |
 
-A login that is not root has them in `~/.local/state/fettle` instead. While it works, fettle also
-makes temporary files, private to the account (0600, or in a 0700 directory), and removes them. A
-script killed outright can leave one, named `.fettle.` and six characters, beside the file it was
-writing. A program's own resources leave what they declare.
+A login that is not root has them in `~/.local/state/fettle` instead.
+
+### While an apply is at work {#step-files}
+
+So that a step can be followed after a lost connection, the host also keeps these beside the lock, all
+0600 and so for the account the scripts run as alone. They are replaced at each step and removed at
+the end of the apply:
+
+| File | What it holds |
+|---|---|
+| `step` | the process of the step at work, and when its time is over |
+| `step.in` | the input of a `command` with `stdin`, **a secret in it included**, from when it arrives until the command begins |
+| `step.code` | how the step ended, and the command it ran |
+| `step.out`, `step.err` | what the step printed; not kept for one that handles a secret |
+
+If fettle is killed they stay until the next apply. `step.in` does not stay beyond the start of the
+command, and a step whose input stopped coming is ended by the host after three minutes.
+
+Kinds that write files make temporary ones beside the file they write, private to the account
+(0600, or in a 0700 directory), and remove them. A script killed outright can leave one, named
+`.fettle.` and six characters, which the next apply removes. A program's own resources leave what
+they declare.
 
 ## Which account runs what
 
@@ -36,6 +55,8 @@ fettle logs in as the inventory's `user`, and each script then runs as `become` 
 | `Sudo` | `sudo -n`, which fails if a password is needed |
 | `SudoPassword(secret)` | `sudo -S`, the password on its standard input |
 | `Doas` | `doas -n` |
+| `Su` | `su`, with nothing on its standard input, so it fails if a password is needed |
+| `SuPassword(secret)` | `su`, root's password on its standard input |
 | `NoBecome` | nothing: the login account runs them |
 
 - **Everything on that host runs this way, plans included.** Facts, probes and changes are
@@ -43,12 +64,16 @@ fettle logs in as the inventory's `user`, and each script then runs as `become` 
 - **The login account is as good as root.** What sudo is asked to run is `/bin/sh`, so a sudoers
   rule that allows only certain commands does not work, and one that allows fettle allows
   anything. Guard its SSH key as you would root's.
+- **`Su` works only where the login account is root without a password**, and so is everyone else the
+  host treats like it: with an empty root password, on FreeBSD, every member of `wheel`. Use it to set
+  sudo up, then [give root a password](../reference/reaching-a-host.md#su).
 - With `as "user"`, a command runs as another account, through `su` from root.
 
 With `SudoPassword`, the password goes to sudo and to nothing else. fettle sends it only after sudo
 has refused to run without one, and a script never sees it, even where sudo turns out not to ask.
 The one other place it can reach is sudo's own input log, where an administrator has turned
-`log_input` on; only root can read that.
+`log_input` on; only root can read that. The password of `SuPassword` goes to `su` alone in the same
+way, and is in no process's arguments or environment.
 
 ## Host keys and logging in
 
@@ -95,7 +120,7 @@ At run time:
 | Apply output | No: when a step given a secret fails, its error output is withheld |
 | Process arguments, on the host | No: it travels on standard input |
 | `sudo`'s log on the host | No, though the scripts themselves are there ([below](#sudo-log)) |
-| fettle's own files on the host | Not in the lock or the record; only in a private temporary file, while it is being written |
+| fettle's own files on the host | Not in the lock, the record or the noted output; only in a private file (0600) for a moment: a `file`'s content while it is being written, and a command's `stdin` [until the command begins](#step-files) |
 | The environment of a command on the host | Only if you put it in `environment`; then root and the command's own account can read it while it runs |
 | A `file` on the host | Yes, in clear, with the `mode` you give, or 0600 for a new file without one |
 | Log files on your machine | fettle writes none |

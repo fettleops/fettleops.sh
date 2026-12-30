@@ -1396,6 +1396,7 @@ reports the same mistake first, as [E0201](#e0201) or [E0236](#e0236).
 ## Resources {#resources}
 
 What a resource's block may hold, and how resources refer to one another. See
+[resource kinds](kinds/_index.md) and
 [plan and apply](plan-and-apply.md).
 
 ### E0202: an unknown field or method {#e0202}
@@ -1659,20 +1660,39 @@ directory /srv/app -> file /srv/app/index.html
 An `on` names the resource whose block it is in, or a group holding it. Name the ones whose change
 calls for the action.
 
-### E0473: a `once` block inside another {#e0473}
+### E0472: an `at` block names no host of the inventory {#e0472}
 
-One host already does the whole of the outer block. Drop the inner `once`.
+The [target](at-blocks.md) is a host or a group of the inventory, or `localhost`. A name written out is
+found by `fettle check`, a computed one when the host is planned.
 
 ```fettle
-once
+at lb9
+  command "drain web1"
+    run = cmd"lb disable web1"
+    always = true
+```
+
+```
+error[E0472]: the inventory has no host or group `lb9`
+```
+
+### E0473: an `at` or `once` block inside another {#e0473}
+
+An [`at`](at-blocks.md) block holds neither an `at` nor a `once`, and a `once` holds no `once`, not in a role
+they call either. Write two `at` blocks one after the other. For something done once for the whole run at another
+host, write the `at` inside the `once`. In a `once`, drop the inner one: one host already does the whole of
+the outer block.
+
+```fettle
+at lb1
   once
-    command "migrate"
-      run = cmd"/srv/app/migrate"
+    command "announce"
+      run = cmd"/usr/local/bin/announce"
       always = true
 ```
 
 ```
-error[E0473]: a `once` block cannot stand inside another
+error[E0473]: a `once` block cannot stand inside an `at` block
 ```
 
 ### E0474: a resource is in a `once` block and outside it {#e0474}
@@ -2160,6 +2180,85 @@ service "nginx"
 ```
 error[E0410]: a masked service is never started, so `masked = true` and `running
 = true` contradict each other
+```
+
+### E0415: a package installed from more than one file {#e0415}
+
+A package comes from one of `source` (a file of the project), `path` (on the host) and `url`
+([packages from a file](kinds/package-files.md)). Keep one.
+
+```fettle
+package "acme-worker"
+  path = "/srv/acme-worker_1.0_all.deb"
+  url = "https://example.com/acme-worker_1.0_all.deb"
+```
+
+```
+error[E0415]: a package is installed from one file, and this one names `path`
+and `url`
+```
+
+### E0416: a package file fettle does not install {#e0416}
+
+A file is installed with apt (.deb), dnf and zypper (.rpm). On Alpine, Arch Linux and FreeBSD, install
+the package by name from a repository, which may be your own.
+
+```fettle
+package "acme-worker"
+  path = "/srv/acme-worker-1.0-r0.apk"
+```
+
+```
+error[E0416]: fettle installs a package from a .deb file (apt) or an .rpm file
+(dnf, zypper), and not with apk: there, install it by name from a repository
+```
+
+### E0417: a package's URL with nothing to check it by {#e0417}
+
+Add the file's `sha256`, or `sha256From` with the URL of its published checksum file. An .rpm may do without,
+as its [signature](kinds/package-files.md#signatures) is checked, but not with `gpgcheck = false`.
+
+```fettle
+package "acme-worker"
+  url = "https://example.com/acme-worker_1.0_all.deb"
+```
+
+```
+error[E0417]: a package's `url` needs `sha256` or `sha256From`; only an .rpm
+file, whose signature is checked, may do without
+```
+
+### E0418: a field that does not fit a package's file {#e0418}
+
+`gpgcheck` is for an .rpm, `sha256From` for a `url`, and `sha256`, `sha256From` and `gpgcheck` for a package
+that names a file. One declared `present = false` is removed by its name and takes no file. Remove the field
+the message names.
+
+```fettle
+package "acme-worker"
+  path = "/srv/acme-worker_1.0_all.deb"
+  gpgcheck = false
+```
+
+```
+error[E0418]: `gpgcheck` is for an .rpm file: a .deb file carries no signature
+that apt checks
+```
+
+### E0419: a package file kept at the latest version {#e0419}
+
+The file has one version. Leave `version` out: a file with a newer version upgrades the package, and a newer
+one on the host [is kept](kinds/package-files.md#versions).
+
+```fettle
+package "acme-worker"
+  path = "/srv/acme-worker_1.0_all.deb"
+  version = "latest"
+```
+
+```
+error[E0419]: a package installed from a file has the file's version, so it
+cannot be `version = "latest"`
 ```
 
 ## System settings {#system}
@@ -3092,6 +3191,24 @@ kind note(name: string)
 error[E0395]: a kind's `needs` names a service, and `package` is not `service`
 ```
 
+### E0505: a kind called `at` {#e0505}
+
+`at` followed by a string begins a [block of another host's resources](at-blocks.md). Give the kind another
+name.
+
+```fettle
+kind at(name: string)
+  probe = cmd"atq"
+  ok = probe.stdout.contains(name)
+  apply = cmd"at -f $name noon"
+  show = "queue $name"
+```
+
+```
+error[E0505]: a `kind` cannot be named `at`, which begins a block of another
+host's resources
+```
+
 ## Packages of roles {#imports}
 
 Roles and kinds [from other repositories](packages.md).
@@ -3277,6 +3394,22 @@ if disk.free < 1GB
 
 ```
 error[E0492]: `web1` has no mount `/data`: it has `/`, `/boot/efi`
+```
+
+### E0506: an `at` block needs its target's facts {#e0506}
+
+`fettle graph` reaches no host, and the program reads the facts of the block's target, by `as` or in a role
+called there. [Give them](at-blocks.md#graph) as `--facts <host>=<file>`.
+
+```fettle
+at lb1 as target
+  file "/etc/motd"
+    content = target.name
+```
+
+```
+error[E0506]: the facts of `lb1` are not given, and this block at it reads them:
+add `--facts lb1=<file>`
 ```
 
 ## Stops the program asks for {#stops}

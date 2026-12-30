@@ -32,7 +32,7 @@ is the regex's own (see [regular expressions](/reference/functions/#regular-expr
 
 In a command, `sh"…"` or `cmd"…"`, a list interpolated as a word of its own, outside any quotes,
 gives each element a word, quoted as one interpolation is; anywhere else a list is [E0287](errors.md#e0287) (see
-[command](/reference/plan-and-apply/#command)). In a plain string a list is [E0203](errors.md#e0203): write
+[command](/reference/kinds/commands/#command)). In a plain string a list is [E0203](errors.md#e0203): write
 `${xs.mkString(" ")}`.
 
 ### Paths and strings
