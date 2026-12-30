@@ -10,7 +10,7 @@ weight: 10
 - **Providers:** POSIX shell
 
 A `file` is one regular file on the host: its content, its owner, its group and its mode. The
-content is written in the program, made by a [template](../../templates/_index.md), read from a
+content is written in the program, made by a [template](../command-line.md#templates), read from a
 [secret](../vault.md#reading-a-secret), or copied from a file of the project:
 
 ```fettle
