@@ -189,7 +189,7 @@ caught before any host is reached ([templates](/reference/command-line/#template
 | Jinja filters | methods of the value: `s.toLower()`, `xs.mkString(",")`, `x.toYaml()` ([built-in functions](/reference/functions/)) |
 | Ansible Vault | a `.vault` file and `secret.vault(file, name)` ([secrets in a vault](/reference/vault/)) |
 | inventory | `group` and `host` declarations, with `connect` settings ([reaching a host](/reference/reaching-a-host/)) |
-| `become: true` | `become = Sudo` (or `SudoPassword`, `Doas`) on a `connect`, group or host |
+| `become: true`, `become_method: su`, `become_password` | `become = Sudo` (or `SudoPassword(…)`, `Doas`, `Su`, `SuPassword(…)`) on a `connect`, group or host ([running as root](/reference/reaching-a-host/#running-as-root-become)) |
 
 ## Running {#running}
 

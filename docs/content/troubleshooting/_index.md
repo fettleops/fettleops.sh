@@ -35,6 +35,7 @@ No SSH connection was made. The line shows the account, address and port fettle 
 |---|---|---|
 | `connection refused` | Nothing listens on that port. | Start `sshd`, or set the host's `port`. |
 | `cannot resolve …: no address found for the name` | The name is not in DNS, nor a `Host` of your SSH configuration. | Correct the name after `at`, or add a `HostName` for it. |
+| `nothing came from the host in 3 keepalive intervals …` | The host took the connection and then said nothing until the [limit](../reference/reaching-a-host.md#silent) was over. | Look at the host's console: it may be starting, overloaded or hung. If its logins are slow and your SSH configuration has a short `ServerAliveInterval`, raise it. |
 
 If the address or port is not the one you expect, look for a `Host` block in `~/.ssh/config` that
 matches it. `--ssh-config` reads another file.
@@ -121,7 +122,7 @@ inventory's. In that case the server refused the inventory's key as well. See
 
 ### `its scripts cannot run as root` {#become}
 
-The login worked, and `sudo` or `doas` on the host refused:
+The login worked, and `sudo`, `doas` or `su` on the host refused:
 
 ```
   its scripts cannot run as root: become root: sudo needs a password to run as
@@ -134,10 +135,13 @@ The text in the last brackets is what the host printed.
 | The message says | Fix |
 |---|---|
 | `sudo needs a password to run as …` | Use `become = SudoPassword(…)`, or give the login user a `NOPASSWD` rule in sudoers. |
-| `sudo refused the password …` | Correct the password `SudoPassword` reads. By default sudo asks for the login user's own, not root's. |
+| `sudo refused the password …` | Correct the password `SudoPassword` reads. By default sudo asks for the login user's own, not root's. On openSUSE it [asks for root's](../reference/reaching-a-host.md#targetpw). |
 | `doas needs a password to run as …` | Permit the login user `nopass` in `doas.conf`. fettle gives doas no password. |
 | `the login user may not use sudo to run as …` | Give the login user a rule in sudoers, or log in as another `user`. |
-| `sudo is not installed on the host` | Install it, set `become = Doas` where the host has doas, or log in as `root` with `become = NoBecome`. |
+| `sudo is not installed on the host` | Set `become = Doas` where the host has doas. Where it has neither, as a fresh FreeBSD, become root [by `su`](../reference/reaching-a-host.md#su) and install sudo with fettle. Or log in as `root` with `become = NoBecome`. |
+| ``su does not run as `root` without a password …`` | Use `become = SuPassword(…)`, with root's password. |
+| `su refused the password …` | Correct the password `SuPassword` reads: it is root's own. A locked root account, usual on Ubuntu and on cloud images, refuses every password; use sudo there. |
+| `the login user may not use su to run as …` | Add the login user to the group `wheel` on the host. |
 
 See [running as root](../reference/reaching-a-host.md#running-as-root-become).
 
@@ -293,19 +297,40 @@ colon is what still differs.
 
 ```
 fettle: waiting for another fettle apply on web1 (ctl1, pid 4242, since
-2026-12-17T10:00:00Z)…
+2026-12-17T10:00:00Z, for web1), at most 10m…
 ```
 
 Only one apply works on a host at a time, and the second waits, for ten minutes unless
 `--host-timeout` makes that shorter. The brackets name the machine, process and start of the one that
-holds the lock. It may be waiting at its `Apply this plan?` question.
+holds the lock. There is never a lock file to remove. What to do depends on what the line says:
 
-Let the other run end, or stop it on the machine named. The lock goes with its process, so there is
-no lock file to remove. See
+| `waiting for …` | What to do |
+|---|---|
+| `another fettle apply` | Let it end, or stop it on the machine named. It may be waiting at its `Apply this plan?` question. |
+| `the lock on web1 of a fettle apply that no longer answers` | Nothing: that machine sleeps or is offline, and the host lets its lock go within a minute, or when its step ends. |
+| `a step that an earlier fettle apply left at work` | Wait for the step. If it is longer than the wait, apply again once it has ended. Its `timeout` ends it at the latest, unless it is a package manager's. |
+| `a step on web1 whose input stopped coming` | Nothing: the host ends the step after three minutes. |
+
+If the wait was not long enough, the host is not applied, and its line says the same in other words:
+`did not let it go in 10m`, or `was still running after 10m`. See
 [one apply at a time](../reference/plan-and-apply.md#one-apply-at-a-time).
 
-``its apply lock cannot be taken: `flock` is not installed on it`` is a host without the program that
-holds the lock. Install util-linux there, or on FreeBSD the port `sysutils/flock`.
+### `this run lost its lock on the host for a time` {#lock-lost}
+
+Your machine slept or was offline for more than a minute in the middle of an apply, and another apply
+worked on the host meanwhile. What this run planned may no longer hold, so it stopped there. Apply
+again: the new plan shows what is left to do.
+
+### `its apply lock cannot be taken` {#no-lock}
+
+```
+its apply lock cannot be taken: neither `flock` (util-linux, or busybox's
+applet) nor a `lockf` that locks an open file (in the base system since FreeBSD
+13.3 and 14.1) is installed on it
+```
+
+The host lacks the program that holds the lock. Install util-linux on a Linux host, and upgrade a
+FreeBSD host older than the releases named.
 
 ### The package manager is locked {#package-lock}
 
@@ -326,17 +351,55 @@ remove the file.
 
 ```
 timed out: web1 command import (site.fettle:14:3): it ran longer than its
-timeout, 10m
+timeout, 10m, so it was ended
   command: /srv/app/bin/import
 ```
 
-A change has ten minutes by default. The rest of the host is skipped. The
-command may still be running there: look for it before you apply again. Then set a longer limit, such
-as `timeout = 1h`.
+A change has ten minutes by default, and an `upgrade` an hour. The step was ended on the host with
+everything it started, and the rest of the host is skipped. Set a longer limit, such as
+`timeout = 1h`, and apply again.
+
+| The message goes on | What it means |
+|---|---|
+| `so it was ended` | Nothing of the step runs any more. |
+| `and the host, which could not be reached, ends it by itself` | The network was gone as well. The host ends the step all the same. |
+| `its package manager is left to finish on the host …` | A `package` or an `upgrade` is not killed half way. The next apply waits for it. |
+| `and it could not be ended on the host` | Look for the process on the host before you apply again. |
 
 `it ran longer than --host-timeout` is the limit on the whole host, waits and reboots included. Raise
 the option, or leave it out. See
-[timeouts](../reference/plan-and-apply.md#rollouts-failure-limits-and-timeouts).
+[a step past its timeout](../reference/plan-and-apply.md#timeouts).
+
+### `waiting up to … for the host to come back` {#away}
+
+```
+web1  away    ssh deploy@203.0.113.10:22: cannot connect: cannot connect to
+  203.0.113.10:22: connection refused; waiting up to 10m more for the host to
+  come back
+```
+
+The host went away in the middle of the apply. fettle goes on by itself once it is back, and there is
+nothing to do unless it stays away: then look at the host's console. `Ctrl-C` ends the wait, and the
+next apply does the rest.
+
+`the login was refused and is tried again` in this line is usual while a host starts, since it lets
+nobody but root in until then. If it stays, log in by hand to see why.
+
+If the line `restart the host restarted while fettle was at work on …` follows, the host did not only
+lose its network. It is planned again, and the new plan is applied without another question. If you did
+not restart it, look in its log for the reason. See
+[a host that restarts during an apply](../reference/plan-and-apply.md#restarted).
+
+### `how it ended is not known` {#unknown-end}
+
+```
+the connection was lost while it ran, so how it ended is not known, and fettle
+does not run it again by itself
+```
+
+The connection was lost while a `command`, or a kind you declare, was at work, and the host could not
+say afterwards how it ended. The command may have done its work, in part or whole. Look at the host,
+then apply again. With `creates`, `unless` or `onlyIf` the next plan finds out by itself.
 
 ### `it did not hold within` {#wait-for}
 

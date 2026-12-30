@@ -581,10 +581,10 @@ Ctrl-C ends fettle at once, so it too runs no `rescue` and leaves `always` owed.
 owed: the next apply works on `try` itself.
 
 **A lost connection is no failure of the block.** fettle
-[connects again](#what-fettle-tries-again-by-itself) and goes on where it was, in `try` or in a
-section, and `rescue` does not run for it. If it cannot connect again, no section can run: the host
-has failed and `always` stays owed. A change that ran past its `timeout` is a failure: fettle ends
-what is still running of it on the host, over a new connection, before `rescue` starts.
+[connects again](#a-lost-connection) and goes on where it was, in `try` or in a section, and `rescue`
+does not run for it. If it cannot connect again, no section can run: the host has failed and `always`
+stays owed. A change that ran past its `timeout` is a failure: it has been
+[ended on the host](#timeouts), or a package manager waited for, before `rescue` starts.
 
 [`--only` and `--skip`](/reference/command-line/#part-of-a-program) choose among the resources of
 `try`, and the other blocks follow. A run that leaves out all of them leaves an owed `always` owed,
@@ -616,18 +616,57 @@ Two applies on one host at once would each rewrite its pending record and lose t
 so an apply holds a lock on the host, `/var/lib/fettle/lock` beside the record (or
 `~/.local/state/fettle/lock` for a non-root login), from before its plan reads the record until it
 is done with the host, the confirmation included. `plan` takes no lock. A second apply waits for the
-lock, saying so once on standard error, with the machine, process and start of the run that holds
-it: `fettle: waiting for another fettle apply on web1 (ctl1, pid 4242, since
-2026-12-17T10:00:00Z)…`.
+lock, and says so on standard error, with the machine, process and start of the run that holds it and
+the longest it will wait:
 
-It waits ten minutes, or half of `--host-timeout` where that is shorter. Where the lock is still
-held then, the host's plan says why in place of its resources, `another fettle apply holds its lock
-(ctl1, pid 4242, since 2026-12-17T10:00:00Z), and did not let it go in 10m`; the host is not
-applied, and the run goes on with the others.
+```
+fettle: waiting for another fettle apply on web1 (ctl1, pid 4242,
+  since 2026-12-17T10:00:00Z, for web1), at most 10m…
+```
 
-The lock is `flock`'s, which every supported distribution has (util-linux, or busybox's on
-Alpine), held by a process fettle keeps on the host for the run. It ends with that process: an apply
-that is killed, or whose connection drops, leaves no lock behind for the next one to wait for.
+(the long line broken here). It waits ten minutes, or half of `--host-timeout` where that is shorter.
+Where the lock is still held then, the host's plan says why in place of its resources, `another fettle
+apply holds its lock (…), and did not let it go in 10m`; the host is not applied, and the run goes on
+with the others.
+
+#### An apply that stops answering {#lease}
+
+The lock is a lease. The apply renews it every 15 seconds, over a connection of its own, so a long
+step or a question left open does not cost it the lock.
+
+- **An apply that ends**, `Ctrl-C` and `kill` included, lets the lock go at once.
+- **An apply that falls silent**, because its machine sleeps or its network is gone, loses the lock a
+  minute after the host last heard from it.
+- **A step still at work on the host keeps the lock** in both cases, until it ends. The next apply
+  waits for it, since two runs of one command side by side would be worse than the wait.
+
+The waiting line says which of these it is. A new one is printed when the reason changes:
+
+| `waiting for …` | The lock goes |
+|---|---|
+| `another fettle apply` | when that apply is done |
+| `the lock on web1 of a fettle apply that no longer answers` | within a minute, or with the step it left at work |
+| `a step that an earlier fettle apply left at work` | when the step ends, at its `timeout` at the latest unless it is a [package manager's](#timeouts) |
+| `a step on web1 whose input stopped coming` | three minutes after the last of its input came |
+
+#### A run that lost its lock {#lost-lock}
+
+A laptop that wakes after its lease ran out does not go on where it was. The host checks before each
+step that the lock is still this run's, and a step without it does not begin. fettle then takes the
+lock again, waiting for it as at first. If no other apply had it in between, the run goes on. If one
+had, this run stops on that host, since what it planned may no longer hold:
+
+> this run lost its lock on the host for a time, and another fettle apply (…) held it meanwhile, so
+> what this run planned may no longer hold; run apply again
+
+#### What holds the lock
+
+A process on the host holds it, with `flock` (util-linux, or BusyBox's on Alpine) or with a `lockf`
+that locks an open file, which FreeBSD has in its base system since 13.3 and 14.1. Nothing has to be
+installed for it on a [tested system](supported-systems.md#tested), and a host with neither cannot be
+applied to. A host without the program `timeout` cannot count the lease's minute: there the lock of a
+silent apply stays until the connection ends. With `--local` the lock is fettle's own and goes with
+its process.
 
 ### When a run fails or is interrupted
 
@@ -651,10 +690,21 @@ state. The next plan probes the host afresh, so it shows only what is still to d
   --configure -a`, has `apt-get` reinstall a package that was only half unpacked, and tries again. The lock file a killed `pacman` leaves is removed, if it was
   fettle's `pacman` and no process holds it.
 - **Triggered actions** stay in the pending record until they have run, so a restart that an
-  interrupted apply owed is run by the next one.
-- **A step still running on the host** when its connection was lost is waited for before the next
-  apply starts, as is another apply. If it is still running when that wait ends, and is past its
-  resource's `timeout`, it is ended. Scratch files it left are removed.
+  interrupted apply owed is run by the next one. The record is written to the disk before the change
+  that asks for the action, so a power cut does not lose it.
+- **A step still running on the host** when fettle was stopped goes on to its end, or to its
+  [`timeout`](#timeouts). The next apply [waits for it](#lease) and does not start it a second time
+  beside itself. Scratch files it left are removed.
+
+The next apply also says how that step ended, on standard error, with the last lines it printed:
+
+```
+fettle: web1: an earlier apply was cut off while it ran `/srv/app/bin/migrate`;
+  it went on, and exited with status 7
+    no such table: users
+```
+
+(the long line broken here). It is told and nothing more: the plan goes by what the host is like.
 
 The plan after an apply that was killed while `useradd` filled a home:
 
@@ -684,22 +734,99 @@ web1: done in 2 s. 2 changed, 0 failed, 0 unreachable.
 
 | Failure | Tried again |
 |---|---|
-| The connection to the host is lost | connected again, for about a minute; the resource is then probed, and changed again only if it is not as declared, up to three times |
+| The connection to the host is lost | connected again, for up to ten minutes ([a lost connection](#a-lost-connection)) |
 | A connection refused, reset or timed out, a name that does not resolve, a status 408, 429, 500, 502, 503 or 504 | after 2, 8 and 30 seconds |
 | Another program holds the package manager's or the account files' lock | every 5 to 15 seconds, until half of the resource's `timeout` |
 | `dpkg` was interrupted earlier | once, after `dpkg --configure -a` and a reinstall of what was half unpacked |
 
 The end of the apply counts them, and the connections made again as `reconnected`. Every other failure
-is reported at once: a 404, a package no repository has, a wrong checksum, a refused login or a changed
-host key. A failure that does not pass is reported with the last error and the number of tries.
-
-A `command`, and the scripts of a kind you declare, are never run again by themselves. If the
-connection is lost while one runs, fettle connects again and probes: a guard or a probe that now
-holds counts as a change, and otherwise the resource fails, saying that how it ended is not known.
+is reported at once: a 404, a package no repository has, a wrong checksum, a changed host key, a login
+refused at the first connection of a run. A failure that does not pass is reported with the last error
+and the number of tries.
 
 A resource's own [`retries`](kinds/_index.md#retries-and-delay) decides alone for the network, server and
 lock failures above: `retries = 0` turns them off, and `retries = 5` tries five more times, `delay`
 apart. Give it to a `command` that is safe to repeat.
+
+### A lost connection
+
+An apply that loses a host connects to it again and goes on where it was. Here the connection broke
+while a `command` was at work:
+
+```
+web1  retry   the connection was lost; connected again
+web1  changed command deploy
+web1  [1/1]  changed 1, reconnected 1
+web1: done in 13 s. 1 changed, 0 failed, 0 unreachable.
+```
+
+**The step goes on without the connection.** The host writes down how a step ends, and what it
+printed. Once connected again, fettle waits for the step, reads how it ended, and reports it as if
+nothing had happened: a command that exited with 7 fails with its status and its last lines, and one
+that ended well counts as changed. It is not run twice.
+
+- A step that never began, or whose input did not come whole, has done nothing. It is sent again.
+- Where the host cannot say how a step ended, the resource is probed. As declared, it counts as
+  changed. A built-in kind that is not as declared is applied again, up to three times. A `command`,
+  or a kind you declare, fails with `how it ended is not known`, as fettle does not run it a second
+  time by itself.
+- The output of a step that handles a secret is not written down, only how it ended.
+
+**A host that is away is waited for** for ten minutes. fettle tries it after 1, 3 and 7 seconds and
+then every 5 seconds, and says why it waits at the first try that fails and then every minute:
+
+```
+web1  away    ssh deploy@203.0.113.10:22: cannot connect: cannot connect to
+  203.0.113.10:22: connection refused; waiting up to 10m more for the host to
+  come back
+```
+
+(the long line broken here).
+
+- The wait does not count in a step's `timeout`. `--host-timeout` ends it sooner.
+- A host that is not back in time has failed. A host waited for in vain is tried only once more by
+  whatever needs it later in the run.
+- **A refused login is tried again** if this run was logged in to the host before, since a host that
+  starts refuses every login but root's for a while. The next try is 20 seconds later and then every
+  100 seconds, at most four in ten minutes, so that fail2ban, as it is configured by default, does not
+  ban you.
+- A changed host key, or a lock that another apply took meanwhile, ends the wait at once.
+
+How long it takes to notice that a host is gone is told in
+[a host that says nothing](reaching-a-host.md#silent).
+
+### A host that restarts during an apply {#restarted}
+
+A power cut, a crash, an operator or a package's script may restart a host while fettle is at work on
+it. What was planned for it may no longer hold, so fettle waits for the host as above, gives its
+services up to two minutes to start, gathers its facts, plans it again and applies the new plan. It
+does not ask a second time:
+
+```
+web1  changed file /etc/web.conf
+web1  retry   the connection was lost; connected again
+web1  restart the host restarted while fettle was at work on command work; plann
+ing it again (1 of at most 3)
+web1  plan    0 to create, 0 to change, 0 to remove, 2 actions.
+web1  changed command work
+web1  changed command reload: run
+web1  [3/3]  changed 3, reconnected 1, planned again 1
+web1: done in 25 s. 3 changed, 0 failed, 0 unreachable.
+```
+
+- **It is one apply.** The changes of every plan are counted, and the failures of the last. A rollout,
+  `--stop-on-failure` and `--host-timeout` see one run of the host.
+- **What was owed is done**: actions still pending run, and a `reboot` that was asked for is done by
+  the restart that came. A `try` that had begun runs its `always` after its work, and no `rescue`.
+- **A `command` without a guard runs again**, even if it had ended well before the restart. Give it
+  `creates`, `unless` or `onlyIf` if that matters. One in a `once` block that had ended well is not run
+  again.
+- **Three new plans at most.** Another restart is a failure, since something in the apply may be what
+  restarts the host.
+- A host that cannot be planned again has failed, with the reason.
+
+A restart that a [`reboot`](kinds/system.md#reboot) resource makes is part of the plan and causes none
+of this.
 
 ### Parallel hosts
 
@@ -740,14 +867,43 @@ web1, web2, db1: done in 6 s. 2 changed, 1 failed, 0 unreachable. 1 host not run
     reboot if needed (site.fettle:4:3), waiting for the host to come back
   ```
 
-- Every resource has a `timeout` field (`timeout = 30m`; ten minutes by default) bounding its change
-  and each action on it. One that runs longer is `timed out`, and as its session cannot be trusted,
-  the rest of that host is skipped.
+- Every resource has a `timeout` field (`timeout = 30m`) bounding its change and each action on it:
+  [below](#timeouts).
 - A resource's `retries` tries a failed change or action again, `delay` apart; `timeout` bounds
   each try (see [retries and delay](kinds/_index.md#retries-and-delay)).
 
 `--max-failures` and `--stop-on-failure` are `apply`'s alone: a plan applies nothing, so `plan`
 refuses them (exit status 2).
+
+### A step past its timeout {#timeouts}
+
+A resource's `timeout` is ten minutes unless you set it, and an hour for an `upgrade`. A step that
+runs longer is ended on the host, with everything it started, and the rest of the host is skipped:
+
+```
+web1  timed out command import
+web1  skipped file /etc/late.conf
+web1  [1/2]  changed 0, failed 1, skipped 1
+web1: done in 4 s. 0 changed, 1 failed, 0 unreachable.
+
+timed out: web1 command import (main.fettle:11:3): it ran longer than its timeou
+t, 3s, so it was ended
+  command: /bin/sh -c 'sleep 100'
+```
+
+- **The host ends it by itself**, so it is ended where fettle was stopped or the network is gone, too.
+  If fettle cannot reach the host to see it done, the message ends `and the host, which could not be
+  reached, ends it by itself`.
+- **All of it ends**: the step's processes are stopped, asked to end (`SIGTERM`), and killed five
+  seconds later. As root on Linux they are known by a cgroup of the step's own. Elsewhere, and for a
+  login that is not root, they are known by their parents and by a variable in their environment, so a
+  program that forks twice and clears its environment is not found.
+- **What systemd starts for a step** is systemd's, and is not ended. A step that ends in time keeps what
+  it left running.
+- **A package manager is not ended**: a `package` or an `upgrade` past its `timeout` is `timed out`
+  and left to finish, as one killed half way leaves packages half installed. A `rescue`, or the next
+  apply, waits for it for up to ten minutes, and then ends it. A `command` that runs `apt-get` itself
+  is ended as any other.
 
 ## Resource kinds
 

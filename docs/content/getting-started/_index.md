@@ -23,7 +23,9 @@ Nothing is installed on the machines fettle manages. Each needs:
 - `sshd`, and an account you can log in to with a key;
 - a POSIX shell;
 - `sudo` without a password for that account, for changes that need root. With a password, or with
-  doas, see [running as root](../reference/reaching-a-host.md#running-as-root-become).
+  doas or su, see [running as root](../reference/reaching-a-host.md#running-as-root-become).
+
+[Supported systems](../reference/supported-systems.md) lists the distributions fettle is tested on.
 
 ### Building from source
 
