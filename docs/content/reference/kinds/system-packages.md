@@ -7,12 +7,73 @@ weight: 30
 ## package
 
 - **Title:** name
-- **Fields:** `present`, `version` (exact or `latest`), `refresh` (index age, `1h`), [`hold`](#a-held-package)
 - **Providers:** apt (Debian, Ubuntu), dnf (RHEL family, Fedora), apk (Alpine), zypper (openSUSE, SLES), [pacman](#packages-on-arch-linux) (Arch Linux), [pkg](#packages-on-freebsd) (FreeBSD)
 
+A `package` is one package of the system's package manager, by the name the manager gives it. It is
+installed from the host's repositories, or from a file:
+
+```fettle
+package "nginx"
+
+package "curl"
+  version = "latest"
+
+package "redis-server"
+  version = "5:7.0.15-1~deb12u7"
+
+package "nano"
+  present = false
+```
+
+```
+web1 (debian 12, arm64)
+  + package nginx                                   install 1.22.1-9+deb12u12
+  + package curl                                    install 7.88.1-10+deb12u15
+  + package redis-server                            install 5:7.0.15-1~deb12u7
+  - package nano                                    remove 7.2-1+deb12u1
+```
+
+| Field | Type | Default | Required | Meaning |
+|---|---|---|---|---|
+| `present` | `bool` | `true` | no | `false` removes the package |
+| `version` | `string` | none | no | One exact version, or `"latest"` for the newest the repositories hold |
+| `refresh` | `duration` | `1h` | no | How old the [package index](#the-package-index) may be before it is refreshed |
+| `hold` | `bool` | none | no | `true` [keeps the package](#a-held-package) at its version, `false` releases it |
+| `source` | path | none | no | The package's file, a [file of the project](files.md#files-of-the-project): a `.deb` or an `.rpm` |
+| `path` | `path` | none | no | The package's file on the host |
+| `url` | `string` | none | no | The package's file at a URL, which the host fetches |
+| `sha256` | `string` | none | for a `url` | The SHA-256 the file must have. A signed `.rpm` may do without |
+| `sha256From` | `string` | none | no | In place of `sha256`: the `https://` URL of a checksum file that lists the file of `url` |
+| `gpgcheck` | `bool` | `true` | no | `false` installs an `.rpm` file without checking its signature |
+
+Without `version`, any version installed is as declared: a `package` never upgrades one that is there.
+`version = "latest"` upgrades it whenever the index holds a newer one. An exact version that is not
+the one installed replaces it, by an older one too.
+
+A package names one of `source`, `path` and `url` at most (`E0415`). The last three fields check that
+file, and are an error on a package that names none (`E0418`).
+
 A host's packages are probed in one command, and those next to each other install in one
-transaction; the package index is refreshed at most once a run. Packages come after every
-`aptRepository` and `rpmRepository`, and a changed apt repository refreshes the index itself.
+transaction. Packages come after every `aptRepository` and `rpmRepository`.
+
+### The package index
+
+The index is refreshed when something is to be installed or upgraded and it is older than `refresh`,
+at most once a run. A changed apt repository refreshes it too.
+
+The index is as old as the last refresh that is known to have succeeded. On apt that is the time of
+`/var/lib/apt/periodic/update-success-stamp`, which fettle's refresh and Ubuntu's own touch; zypper
+and pacman have a stamp of fettle's own, and apk's index tells its age itself. An index whose age is
+not known is refreshed, so a host refreshed by hand may be refreshed once more. dnf and pkg keep
+their own metadata fresh, and `refresh` has nothing to do there.
+
+A fresh index can still list a file that a newer version has replaced in the archive. An install or
+upgrade that fails for this is made once more after a refresh, and the apply says `the host's package
+index lists a file the archive no longer has; refreshing the index`. Where the version installed is
+then not the one planned, a note names both. An exact `version` that is gone fails. On pacman a
+`package` fails instead, as only an `upgrade "full"` refreshes there.
+
+### Packages the host's repositories do not hold
 
 A package the host's repositories do not hold cannot be planned: `package "epel-release"` on a
 Fedora host is `x`, with ``there is no package `epel-release` in the host's repositories``. So is
@@ -41,6 +102,8 @@ provided by `dnf5-plugin-automatic`, which is removed)``. An exact `version` of 
 compared with the providing package's version once it is installed; dnf installs `name-version`
 only for a real package name.
 
+### The package manager's lock
+
 When another process holds the package manager's lock, as unattended-upgrades does for minutes
 on a freshly booted Ubuntu, each install, removal and index refresh waits for it for half the
 resource's `timeout`: five minutes by default, 15 minutes with `timeout = 30m`. A lock still held
@@ -50,6 +113,8 @@ zypper through `ZYPP_LOCK_TIMEOUT`, pkg through `LOCK_RETRIES`, and dnf waits fo
 has no such option, so fettle waits until `/var/lib/pacman/db.lck` is gone before it runs pacman; one
 left behind by a pacman that was killed fails with pacman's message, which says how to remove it. An `upgrade` waits for half its own `timeout`, 30 minutes by
 default. `--host-timeout` bounds the whole host, the wait included.
+
+### Packages on openSUSE and SLES
 
 zypper installs no recommended package, as apt does not, and accepts the licences of the packages the
 program declares. Of its informational exit statuses, 102 (a reboot is suggested) and 103 (zypper
@@ -90,9 +155,9 @@ nothing to do. A version is written whole, with the port's revision and epoch (`
 repository holds one version of a package. A host that has never used `pkg` gets it with its first
 package.
 
-**This has not been run on a FreeBSD host.** It follows pkg's manual pages and source and is tested
-against programs that print what they document. An apply also needs the program `flock`, which FreeBSD's
-base system lacks and the port `sysutils/flock` has, and there is no provider for FreeBSD's services.
+Where the base system is installed as packages, as on FreeBSD 15, an `upgrade "full"` upgrades it too,
+the kernel included. On FreeBSD 14 it upgrades the ports only: patches of the base system come with
+`freebsd-update`, which fettle has no kind for.
 
 ### A held package
 
@@ -155,7 +220,6 @@ allowed and releases the hold before the removal), and beside `version = "latest
 ## debconf
 
 - **Title:** the question (`tzdata/Areas`)
-- **Fields:** `type`, `value` (string or secret; both required), `package` (the question's part before `/`)
 - **Providers:** `debconf-set-selections` (Debian, Ubuntu)
 
 `debconf` answers a question a Debian or Ubuntu package asks, as an installer would, so the package
@@ -169,13 +233,16 @@ debconf "tzdata/Areas"
 package "tzdata"
 ```
 
+| Field | Type | Default | Required | Meaning |
+|---|---|---|---|---|
+| `type` | `string` | none | yes | The question's type: `boolean`, `error`, `multiselect`, `note`, `password`, `select`, `string`, `text` or `title` (`E0407`) |
+| `value` | `string` or `secret` | none | yes | The answer, on one line; for a `boolean`, `"true"` or `"false"` (`E0409`) |
+| `package` | `string` | the title before its `/` | no | The package that asks the question |
+
 The question belongs to the package named by its part before `/`, here `tzdata`; `package` names
 another when it differs (`shared/accepted-oracle-license-v1-1` is asked by `oracle-java8-installer`). An
-answer comes before the `package` it belongs to, wherever it is declared.
-
-`type` is one of `boolean`, `error`, `multiselect`, `note`, `password`, `select`, `string`, `text`
-and `title` (`E0407`); a `boolean` answer is `"true"` or `"false"`, and no answer holds a line end
-(`E0409`). A title that is not `<owner>/<name>` is `E0408`.
+answer comes before the `package` it belongs to, wherever it is declared. A title that is not
+`<owner>/<name>` is `E0408`.
 
 The probe reads debconf's database, `/var/cache/debconf/config.dat` (and `passwords.dat` for a
 `password` question), and the apply gives the line `<package> <question> <type> <value>` to
@@ -196,7 +263,6 @@ package's answers when the package is purged.
 ## upgrade
 
 - **Title:** mode: `safe` or `full`
-- **Fields:** `refresh` (index age, `1h`); `timeout` is `1h`
 - **Providers:** as for `package`
 
 `upgrade` upgrades every installed package that has a newer version, in one transaction. Its title
@@ -205,6 +271,12 @@ is the mode:
 ```fettle
 upgrade "safe"
 ```
+
+| Field | Type | Default | Required | Meaning |
+|---|---|---|---|---|
+| `refresh` | `duration` | `1h` | no | How old the [package index](#the-package-index) may be before it is refreshed |
+
+Its `timeout`, a field every kind takes, is `1h` unless set.
 
 | Manager | `safe`: nothing is removed | `full`: what the upgrade needs may be installed, replaced or removed |
 |---|---|---|
@@ -270,13 +342,11 @@ needs-rebooting`. On Alpine and Arch Linux, a running kernel whose modules are g
 `aptRepository`:
 
 - **Title:** name
-- **Fields:** `uris`, `suites`, `components`, `architectures`, `key` (URL), `keySha256`, `present`
 - **Providers:** apt (a deb822 `.sources` file and its key)
 
 `rpmRepository`:
 
 - **Title:** id
-- **Fields:** `description` (the id), `baseurl`, `metalink` or `mirrorlist` (one needed), `enabled` (`true`), `gpgcheck` (`true`), `repoGpgcheck` (`false`), `key` (URL), `keySha256`, `present`
 - **Providers:** dnf (a `.repo` file in `/etc/yum.repos.d` and its key, imported with `rpm --import`)
 
 A vendor's repository is an `aptRepository` on Debian and Ubuntu and an `rpmRepository` on the
@@ -303,20 +373,58 @@ On a Rocky host the plan shows `+ rpmRepository docker-ce` with its URL as dnf r
 `https://download.docker.com/linux/rhel/$releasever/$basearch/stable`, and `+ package docker-ce`
 as `install (not in the repositories yet)`; on a Debian host neither is declared.
 
-An `rpmRepository`'s title is the repository id: its file is `/etc/yum.repos.d/<id>.repo`, its
-section `[<id>]`.
+### Fields of an aptRepository
 
-| Field | Default | In the `.repo` file |
-|---|---|---|
-| `description` | the id | `name=`, one line |
-| `baseurl` | | `baseurl=`, one URL |
-| `metalink` | | `metalink=` |
-| `mirrorlist` | | `mirrorlist=` |
-| `enabled` | `true` | `enabled=1` or `0` |
-| `gpgcheck` | `true` | `gpgcheck=1` or `0`: packages are signed |
-| `repoGpgcheck` | `false` | `repo_gpgcheck=1` or `0`: the metadata is signed |
-| `key`, `keySha256` | | `gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-<id>` |
-| `present` | `true` | `false` removes the file and the key file |
+```fettle
+aptRepository "docker"
+  uris = ["https://download.docker.com/linux/debian"]
+  suites = ["bookworm"]
+  components = ["stable"]
+  key = "https://download.docker.com/linux/debian/gpg"
+  keySha256 =
+    "1500c1f56fa9e26b9b8f42452a553675796ade0807cdce11975eb98170b3a570"
+
+package "docker-ce"
+```
+
+```
+web1 (debian 12, arm64)
+  + aptRepository docker
+ https://download.docker.com/linux/debian bookworm stable
+  + package docker-ce                               install (not in the
+ repositories yet)
+```
+
+| Field | Type | Default | Required | Meaning |
+|---|---|---|---|---|
+| `uris` | `[string]` | none | unless absent | The addresses of the archive |
+| `suites` | `[string]` | none | unless absent | The suites, such as `bookworm`; or exact paths, each ending in `/` |
+| `components` | `[string]` | none | unless each suite is a path | The components, such as `main` |
+| `architectures` | `[string]` | all of the host's | no | The architectures to read, such as `amd64` |
+| `key` | `string` | none | unless absent | The URL of the [signing key](#the-signing-key) |
+| `keySha256` | `string` | none | unless absent | The SHA-256 the key must have, 64 lower-case hexadecimal digits |
+| `present` | `bool` | `true` | no | `false` removes the repository's file and its key |
+
+The title is the name of its file, `/etc/apt/sources.list.d/<name>.sources`: letters, digits, `_`, `-`
+and `.`. The key is kept in `/etc/apt/keyrings`, and the file names it, so it vouches for this
+repository alone. The index is refreshed once the repositories declared next to each other are written.
+
+### Fields of an rpmRepository
+
+The title is the repository id: its file is `/etc/yum.repos.d/<id>.repo`, its section `[<id>]`.
+
+| Field | Type | Default | Required | Meaning, and its line in the `.repo` file |
+|---|---|---|---|---|
+| `description` | `string` | the id | no | The repository's name, on one line: `name=` |
+| `baseurl` | `string` | none | one of three | The repository's URL: `baseurl=` |
+| `metalink` | `string` | none | one of three | The URL of a metalink file: `metalink=` |
+| `mirrorlist` | `string` | none | one of three | The URL of a list of mirrors: `mirrorlist=` |
+| `enabled` | `bool` | `true` | no | Whether dnf uses it: `enabled=1` or `0` |
+| `gpgcheck` | `bool` | `true` | no | Whether packages must be signed: `gpgcheck=1` or `0` |
+| `repoGpgcheck` | `bool` | `false` | no | Whether the metadata must be signed: `repo_gpgcheck=1` or `0` |
+| `key` | `string` | none | to check signatures | The URL of the [signing key](#the-signing-key): `gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-<id>` |
+| `keySha256` | `string` | none | with a `key` | The SHA-256 the key must have, 64 lower-case hexadecimal digits |
+| `present` | `bool` | `true` | no | `false` removes the file and the key file |
 
 One of `baseurl`, `metalink` and `mirrorlist` is needed, and not both `metalink` and
 `mirrorlist`; each is an `https://`, `http://`, `ftp://` or `file:///` URL. The file is written
@@ -337,7 +445,9 @@ error[E0201]: there is no value `releasever`
 help: dnf's variable is written `$$releasever`, leaving `$releasever` to dnf
 ```
 
-**The key.** It is kept as `/etc/pki/rpm-gpg/RPM-GPG-KEY-<id>` and imported with `rpm --import`
+### The signing key
+
+An `rpmRepository`'s key is kept as `/etc/pki/rpm-gpg/RPM-GPG-KEY-<id>` and imported with `rpm --import`
 whenever the repository is written, so dnf trusts it before it first reads the repository, and
 the plan says when it changes, with the first 12 digits of each hash (`key <old> -> <new>`). It
 must be ASCII-armored (`-----BEGIN PGP PUBLIC KEY BLOCK-----`), as rpm imports no other kind.
@@ -353,14 +463,16 @@ A `file:///` URL names a file on the host, as a `file:///` repository does to ap
 host copies it and checks the pin itself. That serves a host that reaches no vendor: put the key
 there with a `file` first.
 
-A repository that checks no signatures (`gpgcheck = false`, `repoGpgcheck` off) needs no key;
-one that checks either needs one.
+An `rpmRepository` that checks no signatures (`gpgcheck = false`, `repoGpgcheck` off) needs no key;
+one that checks either needs one. An `aptRepository` always needs one.
 
-**No refresh.** dnf reads a new repository's metadata, and a changed one's, the next time it
+### After a repository changes, and when it is removed
+
+**No refresh with dnf.** dnf reads a new repository's metadata, and a changed one's, the next time it
 runs, so nothing is refreshed: a package only the repository holds plans as `install (not in the
 repositories yet)` and installs in the same apply.
 
-**Removing.** `present = false` removes the `.repo` file and the key file. The key stays in rpm's
+**Removing an rpmRepository.** `present = false` removes the `.repo` file and the key file. The key stays in rpm's
 database, since another repository or an installed package may be checked against it; remove it
 with a `command` running `rpm -e gpg-pubkey-<keyid>` when nothing needs it. Module streams
 (`dnf module`) are not managed.
