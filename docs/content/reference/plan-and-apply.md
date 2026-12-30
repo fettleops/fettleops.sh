@@ -439,6 +439,7 @@ On a host with no release yet, the migration waits for the checkout, and plans a
   may then run a migration that the plan did not show.
 - **A host outside the run is not told.** One left out or unreachable does not get the restart that
   the migration calls for.
+- To do something once at another host, write an [`at` block](at-blocks.md) inside the `once`.
 - A `once` inside another is an error (E0473), and so is a resource declared both inside a block and
   outside it, or in two blocks (E0474, reported by `plan` and `apply`).
 

@@ -203,6 +203,8 @@ caught before any host is reached ([templates](/reference/command-line/#template
 | `ansible web -m command -a …` | `fettle run web -- …` |
 | `serial`, `max_fail_percentage` | `rollout = Batches(size = …, maxFailures = …)` and `--max-failures`, a count of hosts rather than a percentage |
 | `run_once: true` | a `once` block around the resources: one host does them, once for the whole run and not once for each batch, and the others wait ([once for the whole run](/reference/plan-and-apply/#once-for-the-whole-run)) |
+| `delegate_to: lb1` | an `at lb1` block around the resources, done at `lb1` at that place in the host's order; `host` is still the host itself, as `inventory_hostname` is ([steps on other hosts](../reference/at-blocks.md)) |
+| `local_action`, `delegate_to: localhost` | `at localhost` |
 
 ## Facts {#facts}
 
@@ -248,6 +250,8 @@ guard where there is no kind for it:
 | `wait_for: port=5432` (`host=db.internal`) | `waitFor "port 5432"` (with `address = "db.internal"`) |
 | `wait_for: path=/run/app.sock` (`search_regex=ready`) | `waitFor "/run/app.sock"` (with `contains = "ready"`, plain text) |
 | `uri: url=… status_code=200` with `retries`/`until` as a health check | `waitFor "http://localhost:8000/health"`, with `status = 200` (or a list, `[200, 401]`), `contains = "ok"`, and `insecure = true` for `validate_certs: no` ([waitFor](/reference/kinds/commands/#waitfor)) |
+| `apt: deb=/srv/acme_1.0_all.deb`, `apt: deb=https://…` | `package "acme"` with `path`, or `url` and `sha256`; `source` is a file of the project, with no `copy` first ([packages from a file](../reference/kinds/package-files.md)) |
+| `dnf: name=https://….rpm`, `disable_gpg_check: yes` | `package "acme"` with `url`; `gpgcheck = false` with a `sha256` |
 | `apt: upgrade=yes` (or `safe`), `dnf: name='*' state=latest` | `upgrade "safe"` ([upgrade](/reference/kinds/system-packages/#upgrade)) |
 | `apt: upgrade=dist` (or `full`) | `upgrade "full"` |
 | `community.general.zypper: name=nginx state=present` | `package "nginx"`; `disable_recommends` and `auto_agree_with_licenses` are how it always installs, and `oldpackage` follows from an older `version` |

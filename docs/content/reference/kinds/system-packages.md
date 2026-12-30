@@ -7,7 +7,7 @@ weight: 30
 ## package
 
 - **Title:** name
-- **Fields:** `present`, `version` (exact or `latest`), `refresh` (index age, `1h`), [`hold`](#a-held-package)
+- **Fields:** `present`, `version` (exact or `latest`), `refresh` (index age, `1h`), [`hold`](#a-held-package), and those of a [package from a file](package-files.md)
 - **Providers:** apt (Debian, Ubuntu), dnf (RHEL family, Fedora), apk (Alpine), zypper (openSUSE, SLES), [pacman](#packages-on-arch-linux) (Arch Linux), [pkg](#packages-on-freebsd) (FreeBSD)
 
 A host's packages are probed in one command, and those next to each other install in one

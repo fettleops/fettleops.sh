@@ -13,7 +13,7 @@ weight: 32
 | [`blockInFile`](file-edits.md#blockinfile) | A block of lines between two marker lines |
 | [`replaceInFile`](file-edits.md#replaceinfile) | Every match of a pattern in a file |
 | [`iniSetting`](file-edits.md#inisetting) | One option of one section of an INI file |
-| [`package`](system-packages.md#package) | A system package, its version and its hold |
+| [`package`](system-packages.md#package) | A system package, its version and its hold, from a repository or [a file](package-files.md) |
 | [`debconf`](system-packages.md#debconf) | The answer to a question a Debian or Ubuntu package asks |
 | [`upgrade`](system-packages.md#upgrade) | An upgrade of every installed package |
 | [`aptRepository`](system-packages.md#aptrepository-and-rpmrepository) | A vendor's apt repository and its key |
