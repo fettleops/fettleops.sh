@@ -68,13 +68,31 @@ group's variables.
 The SSH transport is [avin-lang/ssh](https://github.com/avin-lang/ssh) (libssh2), linked into
 `fettle` statically with its OpenSSL.
 
-- **One session per host**, every script an exec on it of `exec /bin/sh -c '<script>'`, never the
-  login shell. A file reaches the host as bytes on the script's standard input. A script whose
-  command would be over 32000 bytes (a plan of many resources probes them all in one script) is
+- **One session per host** carries every script. An `apply` logs in once more, for the session that
+  holds [the host's lock](plan-and-apply.md#one-apply-at-a-time).
+- **Scripts are run by `/bin/sh`**, whatever the account's login shell is: sh, bash, zsh, fish, csh
+  and tcsh all hand them on. A file reaches the host as bytes on the script's standard input. A script
+  whose command would be over 32000 bytes (a plan of many resources probes them all in one script) is
   sent ahead of its input on standard input instead, read to its last byte before any of it runs.
 - **`~/.ssh/config`** fills in what the inventory leaves out: `HostName`, `Port`, `User`,
   `IdentityFile`, `ProxyJump`, `ConnectTimeout` (else ten seconds), `ServerAliveInterval` (else
-  30 s). `--ssh-config f` reads another file.
+  30 seconds) and `ServerAliveCountMax` (else 3). `--ssh-config f` reads another file.
+
+### A host that says nothing {#silent}
+
+A host that loses its network or its power closes no connection. While fettle waits for a host, it asks
+for an answer every `ServerAliveInterval`. After `ServerAliveCountMax` of these intervals in which
+nothing came, the connection counts as lost: by default after 90 to 120 seconds, and up to three
+minutes while a file is being sent. A living host answers whatever its command does, so a command that
+prints nothing for an hour is not cut off.
+
+The same limit holds for each question of the login. A `ServerAliveInterval` of 5 therefore gives a slow
+login 15 seconds, where `ssh` would go on waiting.
+
+A connection lost during an `apply`
+[is made again](plan-and-apply.md#a-lost-connection). During a `plan`, or before the apply has the
+host's plan and its lock, the host is reported as one that
+[cannot be reached](#when-a-host-cannot-be-reached).
 
 ## Host keys
 
@@ -111,14 +129,62 @@ configuration's own: the agent, then key files without a passphrase.
 | `Sudo` | `sudo -n` |
 | `SudoPassword(secret)` | `sudo -k -S -p ''`, the password on standard input once sudo has refused to run without one; the script gets its own input, byte for byte, and never the password; the password is checked once first, alone |
 | `Doas` | `doas -n` |
+| `Su` | `su`, for a host that lets the login user be root without a password: root's is empty, or a PAM rule trusts the user |
+| `SuPassword(secret)` | `su`, with **root's** password, not the login user's, on its standard input; the script gets its own input, byte for byte, and never the password |
 | `NoBecome` | nothing: scripts run as the login user |
 
-A sudo or doas that refuses, wants a password, refuses the password, or wants a terminal
-(`requiretty`) is an error saying which, never a failed script.
+A sudo, doas or su that refuses, wants a password, refuses the password, or wants a terminal
+(`requiretty`) is an error saying which, never a failed script. fettle never changes from one way to
+another by itself: where sudo is not installed, `become = Sudo` is an error.
 
-A connection's secrets (`password`, `SudoPassword`'s) are read as a run reads any secret. One from a
-vault is read by `plan` and `apply`, which take the vault options, and refused by `facts` and
-`trust`, which take none.
+### A host with neither sudo nor doas {#su}
+
+A fresh FreeBSD has neither, and `su` is there on every system. Many hosts let only members of the
+group `wheel` use it, FreeBSD among them, so the login user must be in that group. Let fettle become
+root by `su` to install sudo and to allow the login user to use it:
+
+```fettle
+connect all
+  user = "deploy"
+  become = SuPassword(secret.vault("secrets.vault", "root"))
+
+group bsd
+  host web1 at "203.0.113.10"
+
+apply bsd -> sudoFor("deploy")
+
+role sudoFor(login: string)
+  package "sudo"
+  file "/usr/local/etc/sudoers.d/$login"
+    content = "$login ALL=(ALL) NOPASSWD: ALL\n"
+    mode = 0o440
+    validate = cmd"/usr/local/sbin/visudo -cf $staged"
+```
+
+Then set `become = Sudo`. If root's password is empty, as in FreeBSD's own cloud images, write
+`become = Su`, and give root a password, since every member of `wheel` is root without one.
+
+- A locked root account, which Ubuntu and most cloud images have, refuses every password. Use sudo
+  there.
+- On Alpine, BusyBox's `su` refuses an empty password without a terminal, so `Su` does not work there.
+
+### sudo on openSUSE asks for root's password {#targetpw}
+
+openSUSE configures sudo with `Defaults targetpw`: it asks for the password of the account a
+command is to run as, which is root's, and not for the login user's. There, give `SudoPassword` root's
+password, or turn that off for the login user, in a file under `/etc/sudoers.d`:
+
+```
+Defaults:deploy !targetpw
+```
+
+A `NOPASSWD` rule for the login user works as anywhere else.
+
+### Secrets of a connection
+
+A connection's secrets (`password`, those of `SudoPassword` and `SuPassword`) are read as a run
+reads any secret. One from a vault is read by `plan` and `apply`, which take the vault options, and
+refused by `facts` and `trust`, which take none.
 
 ## login and user
 
@@ -134,10 +200,10 @@ A host that cannot be used does not stop the others. The line under its name beg
 
 | Message | What happened |
 |---|---|
-| [`unreachable`](../troubleshooting/_index.md#unreachable) | No SSH connection was made: the name was not found, the connection was refused or timed out, or what answered is not SSH |
+| [`unreachable`](../troubleshooting/_index.md#unreachable) | No SSH connection was made: the name was not found, the connection was refused or timed out, the host fell silent before the login was over, or what answered is not SSH |
 | [`its host key is not trusted`](../troubleshooting/_index.md#host-key) | The host's key is not known, changed, or is not the pinned one |
 | [`the login was refused`](../troubleshooting/_index.md#login) | No key or password was accepted |
-| [`its scripts cannot run as root`](../troubleshooting/_index.md#become) | sudo or doas refused |
-| `the connection failed` | The session was lost after the login. [Run the command again](../how-fettle-works/_index.md#interrupted) |
+| [`its scripts cannot run as root`](../troubleshooting/_index.md#become) | sudo, doas or su refused |
+| `the connection failed` | The session was lost after the login, while the host was planned. [Run the command again](../how-fettle-works/_index.md#interrupted) |
 
 [Troubleshooting](../troubleshooting/_index.md#reaching) says what to do about each.
