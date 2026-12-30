@@ -1,12 +1,12 @@
 ---
-title: An Ubuntu VPS
-summary: A fresh Ubuntu server set up the way many people run one, file by file, with the real output of applying it.
+title: An Ubuntu or Debian VPS
+summary: A fresh Ubuntu or Debian server set up the way many people run one, file by file, with the real output of applying it.
 weight: 10
 ---
 
-This is a whole fettle program for a freshly installed Ubuntu server: the setup a great many
-people do by hand, or with an Ansible playbook, on each new VPS. Running it on a fresh machine
-gives you:
+This is a whole fettle program for a freshly installed Ubuntu or Debian server: the setup a great
+many people do by hand, or with an Ansible playbook, on each new VPS. Running it on a fresh
+machine gives you:
 
 - **the host name, time zone and a 2 GiB swap file**, with kernel settings that use swap only
   under real memory pressure;
@@ -35,13 +35,14 @@ against a machine of your own:
 1. Copy `examples/ubuntu-vps` somewhere of your own, and work in that directory.
 2. In `inventory.fettle`, change the `host` line's address and the host's `domain` (a DNS name
    whose A record points at the machine: Let's Encrypt issues the certificate for it).
-3. Put your public SSH key, the one the `deploy` account will accept, in `files/admin.pub`:
+3. On Debian, set `connect all`'s `user` to `debian`, the login user of its cloud images.
+4. Put your public SSH key, the one the `deploy` account will accept, in `files/admin.pub`:
 
    ```sh
    cp ~/.ssh/id_ed25519.pub files/admin.pub
    ```
 
-4. Replace `secrets.vault` with a vault of your own holding the database password. `fettle vault
+5. Replace `secrets.vault` with a vault of your own holding the database password. `fettle vault
    create` opens your editor on the plaintext and seals it with a passphrase when you close it:
 
    ```sh
@@ -55,7 +56,7 @@ against a machine of your own:
    helloDbPassword = "a long random password"
    ```
 
-5. Check the program, record the server's host key, see the plan, and apply it:
+6. Check the program, record the server's host key, see the plan, and apply it:
 
    ```sh
    fettle check
@@ -71,8 +72,8 @@ against a machine of your own:
    fails here, not halfway through a run.
 [= /steps =]
 
-fettle logs in as `ubuntu`, the user of Ubuntu's cloud images, which may run sudo without a
-password; that is all it needs.
+fettle logs in as `ubuntu`, the user of Ubuntu's cloud images (Debian's have `debian`), which may
+run sudo without a password; that is all it needs.
 
 ## The files
 
@@ -121,8 +122,9 @@ diff.
 /* The inventory: which machines there are, what is particular to each, and
    which roles they get. It plays the part of Ansible's inventory, group_vars
    and site playbook at once. To use the example on your own VPS, change the
-   `host` line and its `domain`, put your public SSH key in files/admin.pub,
-   and make your own `secrets.vault`; nothing in `roles/` names a machine.
+   `host` line and its `domain`, the `connect` user if your image's is not
+   `ubuntu`, put your public SSH key in files/admin.pub, and make your own
+   `secrets.vault`; nothing in `roles/` names a machine.
    */
 import roles.{
   App,
@@ -151,7 +153,7 @@ data VpsVars(
   timezone: string = "UTC",
   swap: size = 1GiB,
   // The account for the person who runs the machine, made beside the image's
-  // own `ubuntu`.
+  // own login user.
   admin: string = "deploy",
   adminKeys: [string],
   // Where Let's Encrypt may write about the certificate; `none` registers
@@ -164,8 +166,8 @@ data VpsVars(
 
 /* How fettle reaches every host: as the cloud image's default user, which may
    sudo without a password, with each resource applied as root (Ansible's
-   `become: true`). fettle needs nothing on the machine but sshd and a POSIX
-   shell.
+   `become: true`). That user is `ubuntu` on Ubuntu and `debian` on Debian.
+   fettle needs nothing on the machine but sshd and a POSIX shell.
    */
 connect all
   user = "ubuntu"
@@ -366,8 +368,8 @@ The machine itself. A `role` is Ansible's role: a function from its parameters t
 Resources are written as they are in Ansible's YAML, a kind, a title and its fields, but each
 field has a type the checker knows (`mode = 0o440`, `swap: size`, `bantime: duration`).
 
-Three things to notice. `assert` stops the run on anything but Ubuntu, using a fact fettle
-gathers when it connects: `host.distro is Ubuntu(_)` holds for any Ubuntu release, and the
+Three things to notice. `assert` stops the run on anything but Ubuntu and Debian, using a fact
+fettle gathers when it connects: `host.distro is Ubuntu(_)` holds for any Ubuntu release, and the
 message after `else` is what the run reports otherwise. `command "swapfile"` uses `creates`, so it runs only while
 `/swapfile` is missing, as Ansible's `creates:` does, and `command "swapon"` runs only when
 `swapfile` has just run (`on swapfile -> run`), as an Ansible handler would. And the name, the
@@ -375,6 +377,12 @@ time zone and the kernel settings are built-in kinds, one line or two each: `sys
 setting in the running kernel and in a file of `/etc/sysctl.d` for the next boot, as Ansible's
 `sysctl` module does. The APT settings at the end are `"""…"""` strings, which hold their quotes
 without a backslash.
+
+The line of `/etc/hosts` is added beside the image's own `127.0.1.1` line, not put in its place.
+Where a provider sets cloud-init's `manage_etc_hosts: localhost`, cloud-init looks at each boot
+for a line with the provider's name for the machine and adds it when it is missing, so a line that
+replaced it would leave something to change after every reboot. With both there, cloud-init leaves
+the file alone.
 
 <!-- file: roles/base.fettle -->
 ```fettle
@@ -384,11 +392,16 @@ without a backslash.
    */
 module roles
 
+/* cron runs the nightly database backup and logrotate turns over the app's
+   logs. Ubuntu's image has both; Debian's cloud images may lack either.
+   */
 val basePackages = [
   "ca-certificates",
+  "cron",
   "curl",
   "git",
   "htop",
+  "logrotate",
   "rsync",
   "unzip",
   "vim",
@@ -399,11 +412,12 @@ val basePackages = [
 val kernelSettings = { "vm.swappiness": "10", "vm.vfs_cache_pressure": "50" }
 
 role baseSystem(name: string, timezone: string, swap: size)
-  /* The paths and package names below are Ubuntu's. `host.distro` is a fact
-     gathered when fettle connects; on any other system the run stops here
-     with this message, before anything changes.
+  /* The paths and package names below are those of Ubuntu and Debian.
+     `host.distro` is a fact gathered when fettle connects; on any other
+     system the run stops here with this message, before anything changes.
      */
-  assert host.distro is Ubuntu(_) else "written for Ubuntu, not ${host.distro}"
+  val supported = host.distro is Ubuntu(_) || host.distro is Debian(_)
+  assert supported else "written for Ubuntu and Debian, not ${host.distro}"
 
   /* The host name. On a cloud image cloud-init sets it back from the
      provider's metadata at every boot unless told to keep it.
@@ -412,12 +426,13 @@ role baseSystem(name: string, timezone: string, swap: size)
     content = "preserve_hostname: true\n"
 
   /* The name resolves locally first, so `sudo` never waits on DNS for it.
-     `replaces` takes the place of the image's own 127.0.1.1 line rather than
-     adding a second one.
+     The line stands beside the image's own 127.0.1.1 line, which holds the
+     provider's name for the machine: some providers have cloud-init put
+     theirs back at every boot, so a line that replaced it would be changed
+     again after each reboot. The tab is how cloud-init writes the file.
      */
   lineInFile "/etc/hosts"
-    line = "127.0.1.1 $name"
-    replaces = "127\\.0\\.1\\.1[[:space:]].*"
+    line = "127.0.1.1\t$name"
 
   /* The running name and /etc/hostname, set by `hostnamectl`. /etc/hosts is
      the `lineInFile` above, as fettle's `hostname` leaves it alone.
@@ -460,10 +475,11 @@ role baseSystem(name: string, timezone: string, swap: size)
     sysctl key
       value = value
 
-  // Security updates installed every day, unattended. Which updates count is
-  // Ubuntu's own `50unattended-upgrades`, which allows only the security
-  // pocket; the files below add a nightly reboot when an update needs one (a
-  // new kernel), at a quiet hour.
+  /* Security updates installed every day, unattended. Which updates count is
+     the distribution's own `50unattended-upgrades`: the security updates,
+     and on Debian those of its point releases too. The files below add a
+     nightly reboot when an update needs one (a new kernel), at a quiet hour.
+     */
   package "unattended-upgrades"
 
   file "/etc/apt/apt.conf.d/20auto-upgrades"
@@ -526,10 +542,10 @@ role operator(name: string, keys: [string])
     validate = cmd"visudo -cf $staged"
 
 /* sshd accepts keys only, never a password and never root, and only from the
-   `allowed` accounts. Ubuntu's sshd_config reads the `.conf` files in
-   `sshd_config.d` before its own lines and keeps the first value it sees for
-   each setting, so a file named `00-…` wins over the cloud image's `50-` and
-   `60-` files.
+   `allowed` accounts. sshd_config, on Ubuntu and Debian, reads the `.conf`
+   files in `sshd_config.d` before its own lines and keeps the first value it
+   sees for each setting, so a file named `00-…` wins over the cloud image's
+   `50-` and `60-` files.
    */
 role sshHardening(allowed: [string])
   /* `sshd -t` checks the staged file before it replaces the old one: an sshd
@@ -543,7 +559,7 @@ role sshHardening(allowed: [string])
 
   /* A reload, not a restart: sshd rereads its configuration and the open
      sessions, fettle's among them, stay up. `enabled` is left alone because
-     Ubuntu starts sshd from `ssh.socket`.
+     Ubuntu starts sshd from `ssh.socket`; Debian's image enables the service.
      */
   service "ssh"
     running = true
@@ -676,9 +692,9 @@ import kinds.{pgDatabase, pgRole}
 
 data Database(name: string, owner: string)
 
-/* Ubuntu's PostgreSQL, which listens on localhost only as installed, with
-   every database in `backups` dumped each night and dumps older than
-   `keepDays` deleted.
+/* The distribution's PostgreSQL, which listens on localhost only as
+   installed, with every database in `backups` dumped each night and dumps
+   older than `keepDays` deleted.
    */
 role postgresServer(keepDays: int, backups: [Database])
   package "postgresql"
@@ -889,7 +905,6 @@ Its three templates. A template takes a whole record (`app: App`) and reads its 
 @params(app: App, workers: int, logs: path)
 @/* gunicorn's settings, read by the unit's ExecStart. */
 # Managed by fettle (roles/app.fettle).
-wsgi_app = "${app.name}:app"
 bind = "127.0.0.1:${app.port}"
 workers = $workers
 # The app is loaded once, before the workers fork, so its tables are created
@@ -915,7 +930,7 @@ User=${app.name}
 Group=${app.name}
 WorkingDirectory=$home
 EnvironmentFile=$env
-ExecStart=/usr/bin/gunicorn --config $conf
+ExecStart=/usr/bin/gunicorn --config $conf ${app.name}:app
 ExecReload=/bin/kill -HUP $$MAINPID
 Restart=on-failure
 RestartSec=2
@@ -948,10 +963,11 @@ $logs/*.log {
     create 0640 $user adm
     sharedscripts
     @/* gunicorn reopens its log files on USR1; sent to the main process
-        only, it reaches every worker.
+        only, it reaches every worker. `--kill-who` is the option's name in
+        every systemd; from 252 it is also called `--kill-whom`.
         */
     postrotate
-        systemctl kill --kill-whom=main --signal=USR1 $service.service \
+        systemctl kill --kill-who=main --signal=USR1 $service.service \
             >/dev/null 2>&1 || true
     endscript
 }
@@ -1029,7 +1045,9 @@ def app(environ, start_response):
 nginx and the certificate. The first certificate has to exist before the HTTPS site that names it
 can be written, so `certbot certonly --webroot` runs while nginx still serves its stock site, and
 the site is written `after cert`. The stock site's link is removed (`present = false`); removals
-run after everything else, so it is still there to answer the first challenge.
+run after everything else, so it is still there to answer the first challenge. It is removed
+`after enabled`, so when the new site fails its `validate`, or anything before it fails, the stock
+site stays too, and nginx still has a site to serve after a reboot.
 
 Two language features show here. `acmeEmail` is optional (`string?`), and the `match` takes it
 apart: `none`, or `Some(email)` with `email` a plain `string`. And the certbot command is a
@@ -1038,10 +1056,10 @@ interpolated into it, `$contact`, is spliced in as separate words, so the one co
 both cases.
 
 The HTTPS site also differs by release: nginx 1.25.1 moved HTTP/2 from a word of `listen` to a
-line of its own, and Ubuntu 24.04 ships 1.24. The release is a fact (`host.distro`), so the
+line of its own; Ubuntu 24.04 ships 1.24 and Debian 12 ships 1.22. The release is a fact (`host.distro`), so the
 program picks the form the machine's nginx reads. `version(…)` compares two releases as dpkg
 compares package versions, so a release published after this was written is placed by its number
-and not missing from a list.
+and not missing from a list. Debian's release is a whole number, compared as one.
 
 <!-- file: roles/web.fettle -->
 ```fettle
@@ -1104,12 +1122,13 @@ role nginxSite(site: Site)
 
   /* nginx 1.25.1 moved HTTP/2 from a word of `listen` to a line of its own,
      `http2 on`, and warns about the old form. Which nginx a release ships is
-     known from the release, a fact fettle gathered on connecting: releases
-     before 24.10 ship nginx 1.24 or older. `version` compares releases as
-     dpkg compares versions, so 24.04 comes before 24.10.
+     known from the release, a fact fettle gathered on connecting: Ubuntu
+     before 24.10 and Debian before 13 ship nginx 1.24 or older. `version`
+     compares releases as dpkg compares versions, so 24.04 comes before 24.10.
      */
   val oldNginx = match host.distro
     Ubuntu(release) -> version(release) < version("24.10")
+    Debian(release) -> release < 13
     _ -> false
 
   /* The site, written once the certificate is there (`after cert`). It keeps
@@ -1137,10 +1156,12 @@ role nginxSite(site: Site)
     target = conf.path
 
   /* The stock site goes: removals run after everything else, so it serves the
-     first challenge before it is taken away.
+     first challenge before it is taken away. `after enabled` keeps it when
+     the new site could not be put in place, so nginx always has a site.
      */
   val stock = symlink "/etc/nginx/sites-enabled/default"
     present = false
+    after enabled
 
   // One reload for all three changes, after the last of them.
   service "nginx"
@@ -1502,6 +1523,8 @@ Run: 1 host; 1 succeeded, 0 failed, 0 unreachable.
 |---|---|---|
 | Ubuntu 24.04.4 LTS | a new VPS with 2 CPUs and 2 GiB of memory | 51 resources changed, none failed; no changes on a second plan |
 
-The program names no release-specific package. The one difference between releases it knows of, nginx's
-HTTP/2 line, it chooses from the release fact, so it is written to run unchanged on later
-releases such as 26.04, where it has not yet been run.
+Written for Ubuntu 22.04 and later and Debian 12 and 13. The program names no release-specific
+package. The one difference between releases it knows of, nginx's HTTP/2 line, it chooses from the
+release fact, so a later release of either is placed by its number. fettle's own tests evaluate it
+for Ubuntu 22.04, 24.04 and 26.04 and Debian 12 and 13, and check that nothing else differs
+between Ubuntu and Debian.

@@ -365,7 +365,8 @@ kind pgDatabase(name: string, owner: string)
 
 The machine itself. The `assert` at the top stops the run on any other system before anything
 changes: `host.distro` is `Rhel(9)` or `Rhel(10)` on RHEL, Rocky Linux and AlmaLinux, and
-`Fedora(44)` on Fedora 44.
+`Fedora(44)` on Fedora 44. RHEL 8 is refused: its sshd reads no `sshd_config.d`, so the file that
+turns off passwords and root logins would be written there and never read.
 
 **EPEL.** RHEL and its rebuilds find htop, certbot, fail2ban and gunicorn in EPEL, which the
 package `epel-release` adds. dnf cannot install, in one transaction, a package from a repository
@@ -414,10 +415,14 @@ role baseSystem(name: string, timezone: string, swap: size)
      rebuilds (Rocky Linux, AlmaLinux) and Fedora. `host.distro` is a fact
      gathered when fettle connects, `Rhel(_)` for RHEL and its rebuilds; on
      any other system the run stops here with this message, before anything
-     changes.
+     changes. RHEL 8 is one: its sshd reads no `sshd_config.d`, so the
+     settings of `sshHardening` would do nothing there.
      */
-  val supported = host.distro is Rhel(_) || host.distro is Fedora(_)
-  assert supported else "written for RHEL and Fedora, not ${host.distro}"
+  val supported = match host.distro
+    Rhel(release) -> release >= 9
+    Fedora(_) -> true
+    _ -> false
+  assert supported else "written for RHEL 9+ and Fedora, not ${host.distro}"
 
   /* The host name. On a cloud image cloud-init sets it back from the
      provider's metadata at every boot unless told to keep it.
