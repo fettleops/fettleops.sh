@@ -76,7 +76,7 @@ only the primary group. To add one membership or one key and leave the rest, use
 `~/.ssh/authorized_keys`, mode 0600 in a `~/.ssh` of mode 0700, both owned by the user, and the
 modes and owner are put back where they differ. A `~/.ssh` that is a symbolic link cannot be planned.
 
-**`password`** is a hash, never the password itself, which the plan refuses.
+**`password`** is a hash, never the password itself, which is an error (`E0438`).
 [`passwordHash`](../functions.md#password-hashes) makes one from a vault's secret:
 
 ```fettle
@@ -92,6 +92,10 @@ in the plan.
 
 **The order:** a user comes after the `group`s it names. A group the program does not declare must
 be on the host by then.
+
+`fettle check` refuses a name no account can have, the title's and a group's, and a `uid` outside 0 to
+4294967294 (`E0437`), a `password` that is not a hash (`E0438`), and an item of `authorizedKeys` that is
+empty or more than one line (`E0460`). What a program computes is checked when the host is planned.
 
 **On busybox** (Alpine as installed) an account can be made, removed, and moved between groups, and
 its password and keys set. A changed `uid`, `group`, `shell` or `home` cannot be planned there:
@@ -145,7 +149,7 @@ group "oldteam"
 A changed `gid` plans as `gid 1500 -> 1600`. The users whose primary group it is get the new number
 with it; files keep the old one. busybox cannot change a `gid`: declare `package "shadow"`, which
 brings `groupmod`. `system` counts only when the group is made. A group that is still the primary
-group of a user is not removed, and the apply says so.
+group of a user is not removed, and the apply says so. A name or a `gid` no group can have is `E0437`.
 
 On FreeBSD, `gid = 0` cannot be planned, as it is `wheel`'s, and a `system` group that declares no
 `gid` gets the highest free one from 749 down to 100.

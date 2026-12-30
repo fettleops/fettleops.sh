@@ -30,7 +30,7 @@ file "/etc/app/app.conf"
 
 | Field | Type | Default | Required | Meaning |
 |---|---|---|---|---|
-| `content` | `string` or `secret` | none | no | The whole text of the file. Not with `source`; with neither, see [a file with no content](#a-file-with-no-content) |
+| `content` | `string` or `secret` | none | no | The whole text of the file. Not with `source` (`E0430`); with neither, see [a file with no content](#a-file-with-no-content) |
 | `source` | path | none | no | The [file of the project](#files-of-the-project) copied to the host, byte for byte |
 | `owner` | `string` | as it is | no | The owner. A new file belongs to the account fettle applies as, root with `become` |
 | `group` | `string` | as it is | no | The group. A new file has the group of the account fettle applies as |
@@ -73,7 +73,8 @@ file "/etc/sudoers.d/deploy"
   validate = cmd("visudo", "-cf", staged)
 ```
 
-The command must name the copy, and takes no `stdin`; without either it cannot be planned. The copy lies in the
+The command must name the copy (`E0431`) and takes no `.stdin(…)` (`E0432`). `fettle check` finds
+both, and the plan finds a computed command that does not name the copy. The copy lies in the
 file's own directory, so a configuration that includes its neighbours by a relative path can be
 checked. The command runs only when the content is to change. The kinds that
 [edit a file](file-edits.md) take the same field.
@@ -87,6 +88,11 @@ access control list and extended attributes, and its SELinux label. This holds f
 - A `mode` declared for a file with an access control list sets the list's mask, as `chmod` does:
   `0o600` leaves the entries there and without effect.
 - A list or an attribute that cannot be carried over fails the step, and the old file stays.
+- **A file the login cannot read is not replaced**, as fettle cannot see what would be lost with it. A
+  `file` with `content` or `source`, a `download`, an `archive` and the kinds that edit a file cannot be
+  planned there; any other kind that replaces a file fails before it writes. Let the login read the
+  file, or set [`become`](../reaching-a-host.md#running-as-root-become). A change of only the mode, the
+  owner or the group does not replace the file and goes on, and so does `present = false`.
 - On Alpine, reading them takes the packages `acl` and `attr`. Without these the file is replaced, and
   the apply ends with a note that names them.
 - File capabilities belong to the content and are not kept. A hard link is broken: the file's other
@@ -104,7 +110,10 @@ as `restorecon` would set it, and one it changes keeps the label it had. To give
 own, declare a [`sefcontext`](system.md#selinux-selinux-seboolean-and-sefcontext) before it. The plan
 does not look at labels: a wrong label on a file that is already there stays until `restorecon` is run.
 
-What an `archive` or a `venv` unpacks and a new `gitCheckout` are labelled by the same rule. Files
+What an `archive` or a `venv` unpacks and a new `gitCheckout` are labelled by the same rule. For the first
+two the host needs `find` and `xargs`, from the package `findutils`. Without them, an `archive` or a
+`venv` that has something to write cannot be planned, unless a resource before it may bring them:
+declare `package "findutils"` before it. A host without SELinux does not need them for this. Files
 that git writes in a later update, and all that npm writes, get the type of their directory.
 
 ### A file with no content
@@ -319,8 +328,9 @@ web1 (debian 12, arm64)
  /srv/app/releases/1.4.0 -> /srv/app/releases/1.5.0
 ```
 
-`target` is absolute: a relative one is an error (`E0220`). It is compared with the link as it is
-written, and need not exist on the host. A `symlink` comes after the resource that declares its target.
+A link that is present needs its `target` (`E0245`), an absolute path: a relative one is an error
+(`E0220`). It is compared with the link as it is written, and need not exist on the host. A `symlink`
+comes after the resource that declares its target.
 
 A file at the path is replaced by the link, and the plan says so (``replace the file with a symlink to
 …``). A directory there cannot be planned. With `present = false`, anything at the path but a link

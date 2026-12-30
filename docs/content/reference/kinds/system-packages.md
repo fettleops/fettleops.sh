@@ -48,7 +48,8 @@ web1 (debian 12, arm64)
 
 Without `version`, any version installed is as declared: a `package` never upgrades one that is there.
 `version = "latest"` upgrades it whenever the index holds a newer one. An exact version that is not
-the one installed replaces it, by an older one too.
+the one installed replaces it, by an older one too. A title is one package's name, and a `version` one
+version: anything else is `E0439`.
 
 A package names one of `source`, `path` and `url` at most (`E0415`). The last three fields check that
 file, and are an error on a package that names none (`E0418`). [Packages from a file](package-files.md)
@@ -243,7 +244,7 @@ package "tzdata"
 The question belongs to the package named by its part before `/`, here `tzdata`; `package` names
 another when it differs (`shared/accepted-oracle-license-v1-1` is asked by `oracle-java8-installer`). An
 answer comes before the `package` it belongs to, wherever it is declared. A title that is not
-`<owner>/<name>` is `E0408`.
+`<owner>/<name>` is `E0408`, and a `package` that is no package's name `E0439`.
 
 The probe reads debconf's database, `/var/cache/debconf/config.dat` (and `passwords.dat` for a
 `password` question), and the apply gives the line `<package> <question> <type> <value>` to
@@ -325,8 +326,8 @@ an hour unless its `timeout` says otherwise, since a package manager cut off mid
 half done.
 
 An `upgrade` never reboots the host; a [`reboot`](system.md#reboot) after it does, when the host needs one.
-Without it, the apply's ending says that a reboot is needed, whether or not the upgrade had
-anything to do:
+Without it, the [apply's ending](../plan-and-apply.md#notes) says that a reboot is needed, whether or
+not the upgrade had anything to do:
 
 ```
 note: web1 upgrade safe: a reboot is required (/var/run/reboot-required,
@@ -445,6 +446,19 @@ error[E0201]: there is no value `releasever`
   |
 help: dnf's variable is written `$$releasever`, leaving `$releasever` to dnf
 ```
+
+### What `fettle check` refuses
+
+It finds these where a value is written out, and the plan where one is computed:
+
+- a present repository without a field it needs: `uris`, `suites`, `key` or `keySha256` of an
+  `aptRepository`; an address, or a `key` with its `keySha256` where signatures are checked, of an
+  `rpmRepository` (`E0245`);
+- `metalink` beside `mirrorlist` (`E0430`);
+- an address of an `rpmRepository`, or a `key`, that is no URL of the schemes named here (`E0433`);
+- a `keySha256` that is not 64 lower-case hexadecimal digits (`E0275`);
+- a title, or a word of `uris`, `suites`, `components` or `architectures`, that cannot stand in the
+  file, and an `aptRepository` with no `components` whose suites are not paths (`E0435`).
 
 ### The signing key
 

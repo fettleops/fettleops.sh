@@ -72,6 +72,8 @@ role app()
     onlyIf = cmd("systemctl", "cat", "app-worker.service")
 ```
 
+A guard's command takes no `.stdin(…)` ([E0432](../errors.md#e0432)).
+
 The guards run in the host's plan probe, after the resource's own probe, so they cost no round
 trip. They see the host before the apply, as [`host.file`](/reference/facts/#files) does. A
 resource they leave alone is as declared: the plan does not show it, nothing changes it, no

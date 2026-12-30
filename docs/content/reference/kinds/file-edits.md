@@ -24,7 +24,7 @@ service "ssh"
 
 | Field | Type | Default | Required | Meaning |
 |---|---|---|---|---|
-| `line` | `string` | none | yes | The line, without a line break |
+| `line` | `string` | none | yes | The line, without a line break or a carriage return at its end (`E0436`) |
 | `replaces` | `string` | none | no | A [pattern](#patterns-of-whole-lines) for the lines this line takes the place of |
 | `insertAfter` | `string` | none | no | A pattern: a line added goes after the last line it matches |
 | `insertBefore` | `string` | none | no | A pattern: a line added goes before the last line it matches |
@@ -117,7 +117,8 @@ matches) at the end. A block already there is never moved. One placement at most
 `present = false` removes every block of the markers with its markers. A file whose markers do not
 pair up (a begin marker with no end marker after it, an end marker with none before it, two begin
 markers in a row) cannot be planned. `name` and `comment` are not empty, and no marker part holds a
-line break or carriage return (`E0261`).
+line break or carriage return (`E0261`). A line of `block` is not one of the block's own markers and does
+not end with a carriage return (`E0436`).
 
 A block is its path and its name, so a path holds several blocks, which apply with its
 `lineInFile`s in the order declared. A `lineInFile` that would undo a present block's line or marker

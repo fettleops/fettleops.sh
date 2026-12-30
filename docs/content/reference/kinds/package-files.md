@@ -69,7 +69,8 @@ package "acme-worker"
 
 A `url` needs `sha256` or `sha256From` ([E0417](../errors.md#e0417)). Only an .rpm may do without,
 as its [signature](#signatures) is checked. `sha256From` reads the checksum file as it does for a
-[`download`](downloads.md#download).
+[`download`](downloads.md#download). A `url` that is not `https`, `http`, `ftp` or `file` is
+[E0433](../errors.md#e0433).
 
 Where the package is not installed, the plan does not fetch the file, so it does not know the
 version:

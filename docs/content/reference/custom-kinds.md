@@ -25,7 +25,8 @@ The first parameter is the title, a `string` or a `path`; the others are the res
 required unless they have a default. Every resource of the kind also takes the fields
 [every kind takes](/reference/kinds/#fields-every-kind-takes) (`timeout`, `retries`, `delay`,
 `unless`, `onlyIf` and `mayFail`) and `after`, and may be the source of another resource's `on … -> action`. A reference to one
-(`val g = gitConfig "…"`) reads its parameters as fields (`g.value`).
+(`val g = gitConfig "…"`) reads its parameters as fields (`g.value`). As on every resource, `unless` and
+`onlyIf` take no `.stdin(…)` ([E0432](/reference/errors/#e0432)).
 
 A parameter may share a kind's name, as the built-in `user`'s `group` field shares the kind
 `group`'s: a kind is named only before a resource's title, where no value stands, so

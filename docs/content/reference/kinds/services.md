@@ -35,7 +35,8 @@ A field left out is left as the host has it. On systemd `running` and `enabled` 
 state; a unit that cannot be enabled or disabled (a static or a generated one) is in sync with
 either. On OpenRC `enabled` is the service's place in the `default` runlevel. A service the host
 does not have plans as `start (not installed yet)`, and its start fails when nothing before it has
-brought it.
+brought it. A title with a space or a `/` in it, or one that begins with `-`, is no service's name
+(`E0439`).
 
 An action runs when a trigger calls for it
 ([triggers and order](../plan-and-apply.md#triggers-and-order)). A `restart` does what a `reload` or
@@ -202,7 +203,8 @@ cron "backup"
 `schedule` is cron's five fields (minute, hour, day of the month, month, weekday) or one of
 `@reboot`, `@hourly`, `@daily`, `@midnight`, `@weekly`, `@monthly`, `@yearly`, `@annually`; one cron
 could not read is an error of `fettle check`. `command` is one line of shell (`sh"…"`, or `cmd(…)`
-for quoted words); a `%` in it is the character itself, whichever cron runs it.
+for quoted words), without a line break (`E0436`) and without `.stdin(…)` (`E0432`); a `%` in it is
+the character itself, whichever cron runs it.
 
 Where cron reads `/etc/cron.d` (Debian, Ubuntu, the RHEL family, FreeBSD) the job is the file
 `/etc/cron.d/<name>`, and no other file there is touched. BusyBox crond (Alpine as installed) reads

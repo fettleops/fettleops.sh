@@ -34,7 +34,8 @@ The host fetches the file into a temporary one beside its path, hashes it, sets 
 and `mode`, and only then moves it over the path, so a file whose hash does not match leaves the path
 as it was. A file already there with the declared hash is not fetched again; one that is replaced
 [keeps what the program does not declare](files.md#what-a-replaced-file-keeps). A `sha256` written
-out as anything but 64 hexadecimal digits is `E0275` at `fettle check`.
+out as anything but 64 hexadecimal digits is `E0275` at `fettle check`, and a `url` of another scheme,
+or with a space in it, `E0433`.
 
 A release that publishes its checksums can be checked against them instead, with `sha256From`
 naming the checksum file:
@@ -110,6 +111,9 @@ archive "/srv/dl/app-1.2.tar.gz"
 The owners the archive records are kept only when fettle applies as root. Modes are the archive's; there
 is no field for them. A kept archive that is new has mode 0644. An `archive` has no `present`.
 
+`fettle check` refuses a title with another suffix (`E0434`), `url` beside `source` (`E0430`), and a
+`url` or a `sha256` that a [`download`](#download) could not have.
+
 The archive is fetched (or, with `source = "files/app-1.2.tar.gz"` in place of `url`, uploaded from
 [the project](files.md#files-of-the-project)) beside its path, checked
 against `sha256` before anything is unpacked, unpacked into `into` (made if missing), and only then
@@ -117,7 +121,8 @@ kept at its path, which is how a second apply knows there is nothing to do. A `s
 is another cannot be planned. When `into` is empty or `creates` is missing it is unpacked again from
 the kept archive, without fetching; a new `sha256` unpacks over the tree, and files the old archive left
 stay. A host without the tool a format needs plans the archive with `(unzip is not installed yet)`,
-and the apply stops naming the package.
+and the apply stops naming the package. A host with SELinux also needs
+[`findutils`](files.md#labels-under-selinux).
 
 `stripComponents` drops that many leading path components from every entry, as tar's
 `--strip-components` does, for zip archives too: above, `app-1.2/bin/app` lands at
@@ -160,7 +165,7 @@ gitCheckout "/srv/app"
 `revision` is the commit's full 40-digit SHA-1, so every run checks out the same tree; anything
 else is `E0265` at `fettle check`. To follow a branch, write `branch` instead; a tag, `tag`.
 Exactly one of the three is set (`E0245` for none, `E0440` for two), and a name git would not take
-is `E0441`:
+is `E0441`. A `repo` that is empty, holds a space or begins with `-` is `E0433`:
 
 ```fettle
 val app = gitCheckout "/srv/app"

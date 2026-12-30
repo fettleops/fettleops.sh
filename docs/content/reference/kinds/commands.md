@@ -44,7 +44,12 @@ A path counts as existing when anything is at it, a dangling symbolic link inclu
 run in the plan's probe, so `fettle plan` shows `> command name` with the reason (`/var/old
 exists`) only when the command will run. A command with no guard needs `always = true`, which runs
 it on every apply, or a trigger (`on conf -> run`), and `fettle check` refuses one with neither
-(E0222). The plan marks one that runs every time `!`, with `runs every time`. A triggered command still checks its guards first. A guard whose program is not on the
+(E0222). It refuses `always = false` with no guard and no trigger too, as that command would never run;
+where `always` is computed, the plan does. A command that is to run on some hosts only goes under an
+`if`, with `always = true`. Beside a guard or a trigger, `always = false` says no more than leaving it
+out. An `unless` or `onlyIf` takes no `.stdin(…)` (E0432).
+
+The plan marks one that runs every time `!`, with `runs every time`. A triggered command still checks its guards first. A guard whose program is not on the
 host yet, while a `package`, `command` or `archive` before it is still to apply, plans as
 `> command name (pg_isready is not installed yet)` and is run again at apply, once that has run.
 So does a guard whose program is in a `gitCheckout`, a `directory` with a `source` or a `venv` still
@@ -123,8 +128,9 @@ own `.stdin(…)`, and is exported by the shell that runs the command. A command
 variable shows none of its output.
 
 `user` wins over an enclosing `as "…"`. The command runs through `su` without a login shell: the
-user's profile files are not read, and `HOME`, `USER` and `LOGNAME` are the user's. The
-command is run by `/bin/sh` whatever the account's own shell is, `nologin` included. A command that
+user's profile files are not read, and `HOME`, `USER` and `LOGNAME` are the user's (for `user = "root"`,
+a Linux host leaves `USER` and `LOGNAME` as they were). The command is run by `/bin/sh`, which `SHELL`
+names too, whatever the account's own shell is, `nologin` included. A command that
 could not be run as its user, or in its directory, has failed whatever `okStatus` lists, and the
 report says `fettle: not run:` and why. A guard that cannot be run as the user is no answer either:
 it waits for a resource before the command that may supply the user, or the command cannot be

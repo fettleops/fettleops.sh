@@ -138,6 +138,12 @@ it. If it is still missing, the path fails with ``its directory /etc/caddy does 
 `package caddy` failed``; the host stops there, every resource after it skipped. A resource that comes after the path, or that is already as declared and so will
 not run, leaves nothing to wait for.
 
+Whatever else a resource may lack is left to an earlier one in the same way: a program, a user, a key
+that signs a package, a package's repository. Still to apply is a resource the plan changes, one marked
+`*`, which may change, and one an action runs on, such as a `command` that only a trigger starts. A
+command whose trigger does not fire brings nothing, and a resource that lacks what it would have
+brought cannot be planned.
+
 Every resource that cannot be planned gets its own line. A directory declared `present = false`
 above a path that is kept, or a directory that is a file on the host or is declared as one, is
 refused the same way. A resource being removed, or already there, needs nothing of its directory.
@@ -225,6 +231,15 @@ was. The count never shows more done than the whole.
 
 `apply` exits 0 when everything applied, and 1 when anything failed or a host was not reached, not
 applied, timed out or not run.
+
+#### Notes at the end {#notes}
+
+What an apply leaves for you to know stands last, each on a line that begins `note:`, such as
+[a reboot that is required](kinds/system-packages.md#upgrade) or an access control list that
+[could not be kept](kinds/files.md#what-a-replaced-file-keeps). Every resource the apply dealt with
+has its notes there, one in a section of a [`try`](#recovery) or in an [`at` block](at-blocks.md)
+too, whether or not it changed. An `upgrade`'s note that a reboot is required is left out once the run
+has restarted the host. A run that ends with `Nothing to apply.` prints no notes.
 
 ### On each host
 
@@ -506,7 +521,8 @@ host is declared to be:
 
 - They hold resources of any kind, with an order and triggers of their own, probed when the block
   runs. They may declare again, with other fields, what `try` declares, as the rescue above does.
-- A `command` in them needs no guard and no `always = true`, as the block says when it runs.
+- A `command` in them needs no guard and no `always = true`, as the block says when it runs. With
+  `always = false` alone it is refused ([E0222](errors.md#e0222)).
 - `before` may bring what `try` needs, such as the program of a guard. While that program is not on
   the host, the plan shows the resource with `(… is not installed yet)`, and the apply runs `before`
   first and then asks the guard, so the block runs even if the guard finds nothing to do.
@@ -647,8 +663,16 @@ The waiting line says which of these it is. A new one is printed when the reason
 |---|---|
 | `another fettle apply` | when that apply is done |
 | `the lock on web1 of a fettle apply that no longer answers` | within a minute, or with the step it left at work |
-| `a step that an earlier fettle apply left at work` | when the step ends, at its `timeout` at the latest unless it is a [package manager's](#timeouts) |
+| `a step that another fettle apply left at work` | when the step ends, at its `timeout` at the latest unless it is a [package manager's](#timeouts) |
 | `a step on web1 whose input stopped coming` | three minutes after the last of its input came |
+| `a step of this run that is still at work` | when the step ends, as above |
+| `a step of this run on web1 whose input stopped coming` | three minutes after the last of its input came |
+| `the lock on web1, which an earlier connection of this run holds` | when the host lets that connection go, within a minute, or with the step at work under it |
+
+The last three are the run's own: it [lost its connection](#a-lost-connection), connected again, and
+waits for what it had begun. Where the inventory has one machine under two names, a run may wait for
+itself too, and the line then names the other host: `the lock on web1, which this run holds for web2,
+the same machine`. Take one of the two out of the run.
 
 #### A run that lost its lock {#lost-lock}
 

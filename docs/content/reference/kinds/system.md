@@ -465,9 +465,9 @@ next boot; permissive until then)`); a host being disabled runs permissive until
   ~ selinux enforcing                               permissive -> enforcing
 ```
 
-Until the host restarts, every apply's report notes `a reboot is required (SELinux is disabled
-from the next boot, and permissive until then)`, and a [`reboot "if needed"`](#reboot) after it
-restarts the host for it.
+Until the host restarts, the [ending of an apply](../plan-and-apply.md#notes) notes `a reboot is
+required (SELinux is disabled from the next boot, and permissive until then)`, and a
+[`reboot "if needed"`](#reboot) after it restarts the host for it.
 
 ### seboolean
 

@@ -174,6 +174,19 @@ directory. Check the path for a slip. If it is right, declare the directory. If 
 declare that `package` before the file. See
 [a path's directory](../reference/plan-and-apply.md#a-paths-directory).
 
+### `the login cannot read the file` {#unreadable}
+
+```
+  x file /etc/sudoers                               cannot be planned: the login
+    cannot read the file `/etc/sudoers`, so what it holds cannot be compared,
+    nor its access control list and attributes be kept: let the login read it,
+    or become a user who may (`become`)
+```
+
+fettle does not replace a file it cannot read. Set `become` in the host's
+[`connect` settings](../reference/reaching-a-host.md#the-inventory), so that it reads the file as root.
+See [what a replaced file keeps](../reference/kinds/files.md#what-a-replaced-file-keeps).
+
 ### `there is no package … in the host's repositories` {#no-package}
 
 ```
@@ -308,11 +321,13 @@ holds the lock. There is never a lock file to remove. What to do depends on what
 |---|---|
 | `another fettle apply` | Let it end, or stop it on the machine named. It may be waiting at its `Apply this plan?` question. |
 | `the lock on web1 of a fettle apply that no longer answers` | Nothing: that machine sleeps or is offline, and the host lets its lock go within a minute, or when its step ends. |
-| `a step that an earlier fettle apply left at work` | Wait for the step. If it is longer than the wait, apply again once it has ended. Its `timeout` ends it at the latest, unless it is a package manager's. |
+| `a step that another fettle apply left at work` | Wait for the step. If it is longer than the wait, apply again once it has ended. Its `timeout` ends it at the latest, unless it is a package manager's. |
 | `a step on web1 whose input stopped coming` | Nothing: the host ends the step after three minutes. |
+| `a step of this run …`, or `the lock on web1, which an earlier connection of this run holds` | Nothing: the run lost its connection, connected again, and waits for what it had begun itself. |
+| `… for web2, the same machine` | The inventory names one machine twice, and the run waits for itself. Take one of the two out of the run. |
 
 If the wait was not long enough, the host is not applied, and its line says the same in other words:
-`did not let it go in 10m`, or `was still running after 10m`. See
+`did not let it go in 10m`, `was still running after 10m`, or `was still at work on it after 10m`. See
 [one apply at a time](../reference/plan-and-apply.md#one-apply-at-a-time).
 
 ### `this run lost its lock on the host for a time` {#lock-lost}

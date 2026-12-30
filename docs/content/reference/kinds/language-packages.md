@@ -125,6 +125,9 @@ val env = venv "/opt/app"
 
 The unit then runs `/opt/app/bin/gunicorn`, with `WorkingDirectory=/srv/app`.
 
+The host needs the package `findutils`, by which what pip installs is
+[labelled](files.md#labels-under-selinux).
+
 ### Not into the system's Python
 
 fettle has no field for that: pip would change the packages that

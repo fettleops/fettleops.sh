@@ -1240,6 +1240,21 @@ error[E0320]: the word `a\0b` holds a NUL character, which no shell word can
 carry
 ```
 
+### E0432: standard input for a command that takes none {#e0432}
+
+A `validate`, the guards `unless` and `onlyIf`, and the `command` of a `cron` take no `.stdin(…)`.
+Have the command read a file, or write the pipe in the command itself, as `sh"… | …"`.
+
+```fettle
+cron "import"
+  schedule = "@daily"
+  command = cmd"/srv/app/import".stdin("all\n")
+```
+
+```
+error[E0432]: a cron job's `command` takes no standard input
+```
+
 ## Templates {#templates}
 
 Errors in a `.tmpl` file point into that file.
@@ -1499,6 +1514,25 @@ command "migrate"
 error[E0222]: a `command` with no guard runs on every apply
 ```
 
+With `always = false` and nothing else to say when it runs, a command would never run. Leave `always`
+out and give the command a guard or a trigger, or, for one that is to run on some hosts only, put it
+under an `if` with `always = true`. In a `before`, `rescue` or `always` section leave it out, as the
+command runs when its section does.
+
+```fettle
+command "migrate"
+  run = cmd"/srv/app/migrate"
+  always = false
+```
+
+```
+error[E0222]: a `command` with `always = false`, no guard and no trigger never
+runs
+```
+
+An `always` that a program computes, from a role's parameter or a fact, is checked when the host is
+planned.
+
 ### E0234: a line that does not belong in this block {#e0234}
 
 A resource's block holds its fields, `on` and `after`; an inventory's holds settings. Move the line
@@ -1516,7 +1550,9 @@ error[E0234]: `on` belongs in a resource's block
 
 ### E0245: a resource lacks a field it needs {#e0245}
 
-The message names the field, or the fields of which one is needed.
+The message names the field, or the fields of which one is needed. Some are needed only by a resource
+that is not `present = false`, as a `symlink` needs its `target`, or beside another field, as the
+`key` of a repository needs its `keySha256`.
 
 ```fettle
 cron "backup"
@@ -1834,8 +1870,8 @@ error[E0256]: a `(` of `insertAfter` is never closed
 
 ### E0261: a marker that cannot be one line {#e0261}
 
-A `blockInFile`'s markers, and the lines around its block, are each a line of the file, and the
-block cannot hold its own marker.
+A `blockInFile`'s markers are each one line of the file, and `name`, `comment` and `commentEnd` are
+parts of them.
 
 ```fettle
 blockInFile "/etc/hosts"
@@ -2074,6 +2110,50 @@ error[E0512]: `mode` is the mode of every subdirectory, and this one lets some
 users list one but not enter it
 ```
 
+### E0430: two sources for one thing {#e0430}
+
+A `file` gets its text from `content` or from `source`. In the same way an `archive` takes `url` or
+`source`, and an `rpmRepository` `metalink` or `mirrorlist`. Keep one.
+
+```fettle
+file "/etc/motd"
+  content = "Welcome\n"
+  source = "files/motd"
+```
+
+```
+error[E0430]: a file takes `content` or `source`, not both
+```
+
+### E0431: a `validate` that does not name the file {#e0431}
+
+The new content is checked before it is at its path, in a copy beside it. Give the command that copy,
+which is `staged`, or `%s` inside a word.
+
+```fettle
+file "/etc/nginx/nginx.conf"
+  source = "files/nginx.conf"
+  validate = cmd"nginx -t"
+```
+
+```
+error[E0431]: a `validate` command names the file it checks as `%s`
+```
+
+### E0436: a line or block that cannot be written {#e0436}
+
+The `line` of a `lineInFile` and the `command` of a `cron` are each one line. The `block` of a
+`blockInFile` may have several, and none of them is one of its own markers.
+
+```fettle
+lineInFile "/etc/hosts"
+  line = "203.0.113.10 web1\n"
+```
+
+```
+error[E0436]: `line` is one line, and this holds a line break
+```
+
 ## Packages and services {#packages}
 
 ### E0295: an `upgrade` that is neither safe nor full {#e0295}
@@ -2259,6 +2339,36 @@ package "acme-worker"
 ```
 error[E0419]: a package installed from a file has the file's version, so it
 cannot be `version = "latest"`
+```
+
+### E0435: a repository field that cannot be written {#e0435}
+
+The title of an `aptRepository` or an `rpmRepository` names its file, and a field is a value in that
+file. The message names the field, or says what the title may be. An `aptRepository` with no
+`components` is one whose `suites` are paths, each ending in `/`.
+
+```fettle
+rpmRepository "my repo"
+  baseurl = "https://repo.example.com/el9"
+  gpgcheck = false
+```
+
+```
+error[E0435]: `my repo` is not a repository id (letters, digits, `_`, `-` and
+`.`)
+```
+
+### E0439: text that is not a package's or a service's name {#e0439}
+
+A resource is one package or one service: give each its own. A package's `version` is one version, or
+`"latest"`.
+
+```fettle
+package "nginx php-fpm"
+```
+
+```
+error[E0439]: `nginx php-fpm` is not a package name
 ```
 
 ## System settings {#system}
@@ -2626,7 +2736,8 @@ host, and takes no `key`
 
 ### E0460: text that is not a public key line {#e0460}
 
-Give the one line of the `.pub` file: a type, the key and perhaps a comment.
+Give the one line of the `.pub` file: a type, the key and perhaps a comment. In the `authorizedKeys`
+of a `user`, each item is one such line, and an empty one is an error too.
 
 ```fettle
 authorizedKey "deploy"
@@ -2716,6 +2827,36 @@ error[E0465]: `groupMember sudo deploy` puts `deploy` in a group, and `user
 deploy` declares all its groups with `groups`
 ```
 
+### E0437: a name or number no account can have {#e0437}
+
+The name of a user or a group, as a title, in the `group` and `groups` of a `user`, or in the `user`
+of a `command`, `cron` or other resource. A `uid` or `gid` is 0 to 4294967294.
+
+```fettle
+user "Jane Doe"
+```
+
+```
+error[E0437]: `Jane Doe` is not a user or group name: a letter or `_`, then
+letters, digits, `_`, `.` or `-`, at most 32
+```
+
+### E0438: a password that is not a hash {#e0438}
+
+A `user` takes the hash of its password. Make one from a vault's secret with
+[`passwordHash`](functions.md#password-hashes), and treat a password that was put in a program as
+disclosed.
+
+```fettle
+user "deploy"
+  password = "correct horse"
+```
+
+```
+error[E0438]: `password` is a crypt(3) hash (`$y$…`, `$6$…`, made with
+`mkpasswd`), not a password
+```
+
 ## Downloads, git, Python and npm {#downloads}
 
 ### E0257: a negative `stripComponents` {#e0257}
@@ -2723,7 +2864,7 @@ deploy` declares all its groups with `groups`
 The number of leading directories to drop from an archive's paths, 0 or more.
 
 ```fettle
-archive "/srv/app"
+archive "/srv/app.tar.gz"
   url = "https://example.com/app.tar.gz"
   sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
   into = "/srv"
@@ -2767,7 +2908,8 @@ error[E0266]: `depth` is 1 or more, and this is 0
 
 ### E0275: text that is not a SHA-256 digest {#e0275}
 
-Sixty-four hexadecimal digits, as `sha256sum` prints them.
+Sixty-four hexadecimal digits, as `sha256sum` prints them. The `keySha256` of a repository is written
+in lower case.
 
 ```fettle
 download "/srv/app.tar.gz"
@@ -2843,6 +2985,39 @@ download "/srv/app.tar.gz"
 error[E0443]: `sha256From` is the https URL of a checksum file, and
 `http://example.com/SHA256SUMS` is not one: the file says what the download must
 hash to, so it is fetched only over TLS
+```
+
+### E0433: an address nothing can be fetched from {#e0433}
+
+A `url` begins with `https://`, `http://`, `ftp://` or `file://`, and holds no space. The `repo` of a
+`gitCheckout`, a repository's `key`, and an `rpmRepository`'s `baseurl`, `metalink` and `mirrorlist`
+have rules of their own, which the message gives.
+
+```fettle
+download "/srv/app.tar.gz"
+  url = "example.com/app.tar.gz"
+  sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+```
+
+```
+error[E0433]: `example.com/app.tar.gz` is not an https, http, ftp or file URL
+```
+
+### E0434: a name that is not an archive's {#e0434}
+
+An `archive` is titled by where the archive itself is kept, and the end of that name says how it is
+unpacked. The directory it is unpacked into is `into`.
+
+```fettle
+archive "/srv/app"
+  url = "https://example.com/app.tar.gz"
+  sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  into = "/srv"
+```
+
+```
+error[E0434]: `/srv/app` names no archive fettle unpacks: its name ends in none
+of .tar.gz, .tgz, .tar.xz, .txz, .tar.bz2, .tbz2, .tbz, .tar, .zip
 ```
 
 ### E0550: text that is not a package for pip {#e0550}
