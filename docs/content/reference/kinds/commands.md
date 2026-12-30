@@ -6,11 +6,32 @@ weight: 80
 
 ## command
 
-- **Title:** name
-- **Fields:** `run` (required), `creates`, `removes`, `unless`, `onlyIf`, `always`, `okStatus` (`[0]`), `failIfOutputHas`, `dir`, `environment`, `user`; action `run`
+- **Title:** any text that names what the command does
+- **Actions:** `run`
 - **Providers:** POSIX shell
 
-A `command` runs only when every guard it has says so:
+A `command` runs a program on the host, for what no other kind does.
+
+```fettle
+command "create the schema"
+  run = cmd("/srv/app/bin/schema", "create")
+  creates = "/var/lib/app/schema"
+```
+
+| Field | Type | Default | Required | Meaning |
+|---|---|---|---|---|
+| `run` | command | none | yes | What runs: `cmd(…)`, `cmd"…"` or `sh"…"`, with `.stdin(…)` for its input |
+| `creates` | `path` | none | no | A path that keeps the command from running while it exists |
+| `removes` | `path` | none | no | A path that keeps it from running while it is missing |
+| `always` | `bool` | `false` | no | `true` lets a command with no guard and no trigger run on every apply |
+| `okStatus` | `[int]` | `[0]` | no | The exit statuses that are a success, 0 to 255 |
+| `failIfOutputHas` | `string` | none | no | Text that makes it a failure when its output holds it |
+| `dir` | `path` | the login's home | no | The directory it runs in |
+| `environment` | `{string: string or secret}` | none | no | Variables it runs with |
+| `user` | `string` | none | no | The user it runs as, through `su`; needs a root login, or `become` |
+
+A command also has the guards [`unless` and `onlyIf`](_index.md#guards-on-every-resource), which
+every resource takes. It runs only when every guard it has says so:
 
 | Guard | The command runs while |
 |---|---|
@@ -23,7 +44,7 @@ A path counts as existing when anything is at it, a dangling symbolic link inclu
 run in the plan's probe, so `fettle plan` shows `> command name` with the reason (`/var/old
 exists`) only when the command will run. A command with no guard needs `always = true`, which runs
 it on every apply, or a trigger (`on conf -> run`), and `fettle check` refuses one with neither
-(E0222). A triggered command still checks its guards first. A guard whose program is not on the
+(E0222). The plan marks one that runs every time `!`, with `runs every time`. A triggered command still checks its guards first. A guard whose program is not on the
 host yet, while a `package`, `command` or `archive` before it is still to apply, plans as
 `> command name (pg_isready is not installed yet)` and is run again at apply, once that has run.
 So does a guard whose program is in a `gitCheckout`, a `directory` with a `source` or a `venv` still
@@ -51,16 +72,33 @@ the text. A command that handles a secret shows none of its output. A status out
 empty list is E0293 and an empty `failIfOutputHas` E0294, at `fettle check` when written out and at
 plan when computed. `unless` and `onlyIf` take neither: their status is their answer.
 
+### When a command runs too long, or is cut off
+
+A command still at work when its `timeout` (`10m` unless set) has passed is ended on the host, with
+every process it started. They are asked to end, and what is still there five seconds later is
+killed. The step has then failed, and is not tried again:
+
+```
+timed out: web1 command warm the cache (site.fettle:2:3): it ran longer than
+  its timeout, 3s, so it was ended
+  command: sleep 60
+```
+
+Give a command that takes long a longer `timeout`. This holds for a command that runs a package
+manager too, so install with a `package`, whose package manager is left to finish.
+
+The input a command is given with `.stdin(…)` is on the host, whole, before the command begins. When
+the connection is lost while it is sent, the command has not begun, and fettle sends it again. Until
+the command begins the input, a secret's too, is in a file that only the login can read; on a full
+disk the command fails before it begins.
+
+When the host restarts during an apply, fettle [plans it again](../plan-and-apply.md#apply), and a
+command without a guard may then run a second time. Give it a guard where that matters.
+
 ### Where, with what, and as whom a command runs
 
-Three fields set the command's surroundings, and its `unless` and `onlyIf` run in the same ones,
-so a guard checks what the command would see:
-
-| Field | Type | The command runs |
-|---|---|---|
-| `dir` | path | in that directory |
-| `environment` | `{string: string or secret}` | with those variables exported |
-| `user` | string | as that user, through `su` (needs a root login, or `become`) |
+`dir`, `environment` and `user` set the command's surroundings, and its `unless` and `onlyIf` run in
+the same ones, so a guard checks what the command would see:
 
 ```fettle
 command "migrate"
@@ -85,7 +123,12 @@ own `.stdin(…)`, and is exported by the shell that runs the command. A command
 variable shows none of its output.
 
 `user` wins over an enclosing `as "…"`. The command runs through `su` without a login shell: the
-user's profile files are not read, and `HOME`, `USER`, `LOGNAME` and `SHELL` are the user's.
+user's profile files are not read, and `HOME`, `USER` and `LOGNAME` are the user's. The
+command is run by `/bin/sh` whatever the account's own shell is, `nologin` included. A command that
+could not be run as its user, or in its directory, has failed whatever `okStatus` lists, and the
+report says `fettle: not run:` and why. A guard that cannot be run as the user is no answer either:
+it waits for a resource before the command that may supply the user, or the command cannot be
+planned.
 
 `creates` and `removes` stay absolute paths, checked as the login; write `"$appDir/done"` where
 Ansible would write a path relative to `chdir`.
@@ -132,8 +175,8 @@ a list is refused as any secret in a command's arguments is (E0209): pass it wit
 ## waitFor
 
 - **Title:** `port <n>`, an `http://` or `https://` URL, or an absolute path
-- **Fields:** `address` (a port's host, `127.0.0.1`), `status` (a URL's, one or a list; any 2xx), `contains`, `insecure` (`false`; an `https://` URL's certificate unverified); `timeout` is `5m`, `delay` `1s`
-- **Providers:** `bash`, `/proc/net/tcp` or `nc` for a port; `curl` or `wget` for a URL
+- **Providers:** `bash`, `/proc/net/tcp` or `nc` for a port; `curl` or `wget` for a URL, or FreeBSD's
+  `fetch`
 
 `waitFor` waits for a condition on the host before what follows it runs, and changes nothing. Its
 title says what to wait for:
@@ -151,11 +194,21 @@ waitFor "http://localhost:8000/health"
 waitFor "/run/app/app.sock"
 ```
 
-| Title | Holds when | Fields |
+| Title | Holds when | Fields it takes |
 |---|---|---|
-| `port 5432` | the port takes a TCP connection | `address` (`127.0.0.1`) |
-| `http://…` or `https://…` | the URL answers with a 2xx status | `status` (a status, or a list of them), `contains`, `insecure` |
-| `/path` | the path exists | `contains` (the file holds the text) |
+| `port 5432` | the port takes a TCP connection | `address` |
+| `http://…` or `https://…` | the URL answers with a 2xx status, or one `status` lists | `status`, `contains`, and `insecure` with `https://` |
+| `/path` | the path exists | `contains` |
+
+| Field | Type | Default | Required | Meaning |
+|---|---|---|---|---|
+| `address` | `string` | `127.0.0.1` | no | The host name or IP address the port is tested at |
+| `status` | `int` or `[int]` | any 2xx | no | The HTTP statuses that will do, 100 to 599 |
+| `contains` | `string` | none | no | Text the URL's answer, or the file at the path, must hold |
+| `insecure` | `bool` | `false` | no | `true` leaves the certificate of an `https://` URL unverified |
+
+Two of the fields every kind takes have other defaults here: `timeout` is `5m` and `delay` is `1s`.
+A `waitFor` takes no `retries`, as it tries until its `timeout`.
 
 `contains` is one line of text, matched as written. The URL is fetched on the host, so `127.0.0.1`
 is the application running there. `status` takes one status or a list, any of which will do.
@@ -176,8 +229,8 @@ web1 (debian 12, amd64)
   ~ service postgresql                              start
   ~ waitFor port 5432                               (wait up to 5m)
 
-Plan: 1 host; 0 to create, 1 to change, 0 to remove, 0 actions. 1 condition to w
-ait for.
+Plan: 1 host; 0 to create, 1 to change, 0 to remove, 0 actions.
+  1 condition to wait for.
 ```
 
 At apply the condition is probed again every `delay` (one second unless set) until it holds, when
@@ -187,8 +240,8 @@ unless set) has passed. A wait that times out fails with what the last probe saw
 condition met:
 
 ```
-failed: web1 waitFor port 5432 (site.fettle:4:1): it did not hold within 5m: not
-hing took a connection on 127.0.0.1 port 5432
+failed: web1 waitFor port 5432 (site.fettle:4:1): it did not hold within 5m:
+  nothing took a connection on 127.0.0.1 port 5432
 ```
 
 A port is tested by connecting with `bash`'s `/dev/tcp`. On a host without `bash` (BusyBox), a
@@ -201,9 +254,14 @@ else `wget`, following redirects, for at most ten seconds; `insecure` passes `cu
 too, naming both tools and the resource:
 
 ```
-failed: web1 waitFor http://127.0.0.1:3000/health (site.fettle:9:1): the host ha
-s neither `curl` nor `wget` to fetch a URL with, and `package curl` failed
+failed: web1 waitFor http://127.0.0.1:3000/health (site.fettle:9:1): the host
+  has neither `curl` nor `wget` to fetch a URL with, and `package curl` failed
 ```
+
+FreeBSD hosts without `curl` and `wget` use the base system's `fetch`. It does not tell every status
+from the others, keeps the body of an answer with the status 200 alone, and is not given a URL with a
+password in it; a wait that needs more cannot be planned, says why, and wants `package "curl"` before
+it.
 
 `fettle check` refuses a title that is none of the three forms (E0296), a field its form does not
 take, such as `status` on a port, `insecure` on an `http://` URL or `retries` on any `waitFor`

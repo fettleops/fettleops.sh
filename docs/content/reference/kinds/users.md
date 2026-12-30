@@ -6,21 +6,155 @@ weight: 60
 
 ## user
 
-- **Title:** name
-- **Fields:** `present`, `uid`, `group`, `groups` (exclusive; one group: [`groupMember`](#groupmember)), `shell`, `home`, `system`, `authorizedKeys` (exclusive), `password` (a crypt hash, string or secret)
-- **Providers:** shadow utilities or busybox
+- **Title:** the account's name: a letter or `_`, then letters, digits, `_`, `.` and `-`, 32
+  characters at most, and a `$` at the end where the account is a machine's
+- **Providers:** the shadow utilities (`useradd`, `usermod`, `userdel`), busybox (`adduser`,
+  `deluser`), FreeBSD's `pw`
+
+A `user` is an account of the host, with its groups, its password and the SSH keys that log in to
+it:
+
+```fettle
+group "app"
+  gid = 1500
+
+user "deploy"
+  groups = ["app"]
+  shell = "/bin/bash"
+  authorizedKeys = [local("files/deploy.pub").trim()]
+
+user "app"
+  system = true
+  group = "app"
+  home = "/srv/app"
+  shell = "/usr/sbin/nologin"
+```
+
+| Field | Type | Default | Required | Meaning |
+|---|---|---|---|---|
+| `present` | `bool` | `true` | no | `false` removes the account and leaves its home directory |
+| `uid` | `int` | none | no | The number of the account |
+| `group` | `string` | none | no | The primary group |
+| `groups` | `[string]` | none | no | Every other group the account is in; it leaves the ones not listed |
+| `shell` | `path` | none | no | The login shell |
+| `home` | `path` | none | no | The home directory |
+| `system` | `bool` | `false` | no | A new account is a system account |
+| `authorizedKeys` | `[string]` | none | no | Every line of the account's `~/.ssh/authorized_keys` |
+| `password` | `string` or secret | none | no | The password's hash, as crypt(3) writes it |
+
+A field left out is left as the host has it. When the account is made, the host's own tool chooses
+what the program leaves out: the uid, the shell, the home, and the primary group, on most systems a
+new group of the user's name. `system` counts only then: it does not change an account that exists.
+
+```
+  + group app                                       gid 1500
+  + user deploy                                     groups app, shell /bin/bash,
+      1 key
+  + user app                                        group app, shell
+      /usr/sbin/nologin, home /srv/app, system
+```
+
+(the long lines broken here). A later plan names each field that differs, and the groups that are
+joined and left:
+
+```
+  ~ user deploy                                     groups +ops -app, shell
+      /bin/bash -> /bin/sh, home /home/deploy -> /home/deploy2,
+      authorizedKeys -1
+```
+
+**The home directory** of a new account is made and filled from the host's skeleton
+(`/etc/skel`). A `system` account gets one only where `home` or `authorizedKeys` is given. When a
+`gitCheckout` of the program is at the home, it is made empty. A changed `home` changes the
+account's entry and moves no files. A changed `uid` gives the files in the home directory to the new
+number; files elsewhere keep the old one.
+
+**`groups` and `authorizedKeys` are whole lists.** An account is taken out of a group the list does
+not name, the primary group aside, and a key the list does not hold is removed; `groups = []` leaves
+only the primary group. To add one membership or one key and leave the rest, use
+[`groupMember`](#groupmember) or [`authorizedKey`](#authorizedkey). The keys are written to
+`~/.ssh/authorized_keys`, mode 0600 in a `~/.ssh` of mode 0700, both owned by the user, and the
+modes and owner are put back where they differ. A `~/.ssh` that is a symbolic link cannot be planned.
+
+**`password`** is a hash, never the password itself, which the plan refuses.
+[`passwordHash`](../functions.md#password-hashes) makes one from a vault's secret:
+
+```fettle
+user "deploy"
+  password = secret.vault("secrets.vault", "deploy").passwordHash("q8Ld2vXr")
+```
+
+A hash written out in a string has each `$` doubled (`"$$6$$…"`), since `$` begins an
+interpolation. `"!"` before a hash, or alone, locks the password. An account made without
+`password` has none, so nobody logs in to it with one. The hash is compared on the host by its
+SHA-256 and sent on standard input, so it is in no process's arguments; a secret one is `(secret)`
+in the plan.
+
+**The order:** a user comes after the `group`s it names. A group the program does not declare must
+be on the host by then.
+
+**On busybox** (Alpine as installed) an account can be made, removed, and moved between groups, and
+its password and keys set. A changed `uid`, `group`, `shell` or `home` cannot be planned there:
+declare `package "shadow"`, which brings `usermod`.
+
+**An account cut off while it was being made**, by a lost host or a full disk, is shown as
+`finish an interrupted account`, and the next apply makes what is missing. It takes nothing out of
+the home.
+
+### Users on FreeBSD
+
+FreeBSD's `pw` makes and changes the account, and the same program plans the same way. What differs:
+
+- `password` takes a hash FreeBSD's crypt(3) knows: `$6$…`, which `passwordHash` makes, `$5$…`,
+  `$2b$…` or `$1$…`. A `$y$…` hash, the default of Debian's `mkpasswd`, cannot be planned, as nobody
+  could log in with it.
+- A `!` before the hash is written as FreeBSD's `*LOCKED*`, which also refuses a login by key. A
+  hash without it unlocks a locked account, and the plan says so.
+- A `system` account that declares no `uid` gets the highest free one from 749 down to 100.
+- `home = "/nonexistent"` is an account without a home directory.
+- A shell from a package is under `/usr/local`: `bash` is `/usr/local/bin/bash`.
+- `present = false` also removes the account's crontab, `at` jobs and mailbox.
+- The primary group of an account with the uid 0 cannot be changed.
 
 ## group
 
-- **Title:** name
-- **Fields:** `present`, `gid`, `system`
-- **Providers:** shadow utilities or busybox
+- **Title:** the group's name, written as a [user](#user)'s is
+- **Providers:** the shadow utilities (`groupadd`, `groupmod`, `groupdel`), busybox (`addgroup`,
+  `delgroup`), FreeBSD's `pw`
+
+A `group` is a group of the host. It has no list of members: those are the `groups` of a
+[`user`](#user), or a [`groupMember`](#groupmember) each.
+
+```fettle
+group "app"
+  gid = 1500
+
+group "metrics"
+  system = true
+
+group "oldteam"
+  present = false
+```
+
+| Field | Type | Default | Required | Meaning |
+|---|---|---|---|---|
+| `present` | `bool` | `true` | no | `false` removes the group |
+| `gid` | `int` | none | no | The number of the group; left out, a new group gets a free one |
+| `system` | `bool` | `false` | no | A new group is a system group, numbered with those |
+
+A changed `gid` plans as `gid 1500 -> 1600`. The users whose primary group it is get the new number
+with it; files keep the old one. busybox cannot change a `gid`: declare `package "shadow"`, which
+brings `groupmod`. `system` counts only when the group is made. A group that is still the primary
+group of a user is not removed, and the apply says so.
+
+On FreeBSD, `gid = 0` cannot be planned, as it is `wheel`'s, and a `system` group that declares no
+`gid` gets the highest free one from 749 down to 100.
 
 ## groupMember
 
-- **Title:** group and user
-- **Fields:** `user` (required), `present`
-- **Providers:** shadow utilities or busybox
+- **Title:** the group
+- **Providers:** the shadow utilities (`usermod`, `gpasswd`), busybox (`addgroup`, `delgroup`),
+  FreeBSD's `pw`
 
 A `groupMember` puts one user in one group, as `usermod -aG docker deploy` does and Ansible's
 `user` with `groups` and `append: true`. The group's other members and the user's other groups
@@ -38,12 +172,12 @@ groupMember "adm"
   present = false
 ```
 
-| Field | Default | Meaning |
-|---|---|---|
-| `user` | (required) | The account to put in the group |
-| `present` | `true` | `false` takes the user out of the group |
+| Field | Type | Default | Required | Meaning |
+|---|---|---|---|---|
+| `user` | `string` | none | yes | The account to put in the group |
+| `present` | `bool` | `true` | no | `false` takes the user out of the group |
 
-The title is the group. A membership is its group and its user, so one group has several
+A membership is its group and its user, so one group has several
 `groupMember`s and one user is in several groups. The plan names it `groupMember docker deploy`
 and marks it `+` when the user is added and `-` when it is taken out. A user already counts as a
 member when the group is its primary group. A `groupMember` never changes a primary group: that
@@ -51,13 +185,15 @@ is the `group` field of `user`, and `present = false` for a user's primary group
 planned.
 
 A user is added with `usermod -a -G` and taken out with `gpasswd -d`, or with busybox's
-`addgroup <user> <group>` and `delgroup <user> <group>` on Alpine. Removing a membership leaves
-the user and the group. A membership is in sync when the user or the group is not on the host.
+`addgroup <user> <group>` and `delgroup <user> <group>` on Alpine; on FreeBSD it is
+`pw groupmod <group> -m <user>` and `pw groupmod <group> -d <user>`. Removing a membership leaves
+the user and the group. One declared `present = false` is in sync when the user or the group is not
+on the host.
 
 A membership comes after the `group` of its title and the `user` it names. When the host lacks
 the user or the group, the plan waits for a resource before it that may make it: a `user` or
 `group` of that name, a `package` (installing Docker makes the `docker` group) or a `command`.
-The plan then says `no group docker yet`, and the apply checks again when it reaches the
+The plan then says ``no group `docker` yet``, and the apply checks again when it reaches the
 membership. With nothing to make it, the membership cannot be planned, and the plan names what to
 declare.
 
@@ -67,8 +203,7 @@ A `user` with `groups` owns all of its groups and sets them to its list on every
 
 ## authorizedKey
 
-- **Title:** user and key
-- **Fields:** `key` (required), `options`, `path`, `present`
+- **Title:** the user
 - **Providers:** POSIX shell and `cksum`
 
 An `authorizedKey` is one SSH key in a user's `~/.ssh/authorized_keys`, Ansible's
@@ -88,14 +223,14 @@ authorizedKey "ubuntu"
   present = false
 ```
 
-| Field | Default | Meaning |
-|---|---|---|
-| `key` | (required) | One public key line, as the `.pub` file holds it: type, key, comment |
-| `options` | none | What the line holds before the key, as sshd reads it: `no-pty,from="…"` |
-| `path` | `~/.ssh/authorized_keys` | Another file: absolute, or from the user's home |
-| `present` | `true` | `false` removes every line of the key |
+| Field | Type | Default | Required | Meaning |
+|---|---|---|---|---|
+| `key` | `string` | none | yes | One public key line, as the `.pub` file holds it: type, key, comment |
+| `options` | `string` | none | no | What the line holds before the key, as sshd reads it: `no-pty,from="…"` |
+| `path` | `string` | `~/.ssh/authorized_keys` | no | Another file: absolute, or from the user's home |
+| `present` | `bool` | `true` | no | `false` removes every line of the key |
 
-The title is the user, and the user's home comes from the host, not from a guess. A key is its
+The user's home comes from the host, not from a guess. A key is its
 user and its fingerprint: a different comment or different `options` rewrite the key's line
 in place, and a later copy of the key is removed. A new key is added at the end of the file. Other
 keys, comments and blank lines are never touched and keep their order, and a file with CRLF line
@@ -112,7 +247,7 @@ A missing `~/.ssh` and file are made, owned by the user, modes 0700 and 0600, an
 `~/.ssh` with another owner or mode is put back. Any other directory of `path` must already exist.
 A symlink at `~/.ssh` or at the file is refused. The key comes after the `user` of its name, and a
 user the host does not have cannot be planned unless such a `user` before it creates it; the plan
-then says `key added (no user deploy yet)`.
+then says ``key added (no user `deploy` yet)``.
 
 A `user` with `authorizedKeys` owns the whole file and replaces it on every run, so an
 `authorizedKey` of the same user's default file is an error (`E0464`): declare its keys in one
@@ -130,8 +265,7 @@ The plan says `key added`, `key changed`, `key removed` or `ownership and modes`
 
 ## knownHost
 
-- **Title:** host (and `user`, `port`)
-- **Fields:** `key` (one key, a list, or `ssh-keyscan`'s lines; needed unless `present = false`), `port` (`22`), `user` (none: `/etc/ssh/ssh_known_hosts`), `present`
+- **Title:** the server's host name or address, as `ssh` is given it, in lower case
 - **Providers:** POSIX shell and `cksum`
 
 A `knownHost` pins the keys of an SSH server in a `known_hosts` file, Ansible's `known_hosts`, so
@@ -155,14 +289,14 @@ knownHost "old.example.com"
   present = false
 ```
 
-| Field | Default | Meaning |
-|---|---|---|
-| `key` | (needed unless `present = false`) | The server's public keys: one, a list, or lines as `ssh-keyscan` prints them |
-| `port` | `22` | The server's SSH port; another names it `[host]:port`, as `ssh` does |
-| `user` | none | Edit this user's `~/.ssh/known_hosts`; with none, the host's `/etc/ssh/ssh_known_hosts`, which every account reads |
-| `present` | `true` | `false` removes every line of the server |
+| Field | Type | Default | Required | Meaning |
+|---|---|---|---|---|
+| `key` | `string` or `[string]` | none | unless `present = false` | The server's public keys: one, a list, or lines as `ssh-keyscan` prints them |
+| `port` | `int` | `22` | no | The server's SSH port; another names it `[host]:port`, as `ssh` does |
+| `user` | `string` | none | no | Edit this user's `~/.ssh/known_hosts`; with none, the host's `/etc/ssh/ssh_known_hosts`, which every account reads |
+| `present` | `bool` | `true` | no | `false` removes every line of the server |
 
-The title is the host as `ssh` is given it, in lower case. A key is written alone
+A key is written alone
 (`ssh-ed25519 AAAA…`) or after its host names, as `ssh-keyscan` prints it; the names must then
 include the server. A `"""…"""` string may hold several such lines, and `#` comment lines and blank
 lines in it are skipped, so the whole of `ssh-keyscan`'s output can be pasted.
