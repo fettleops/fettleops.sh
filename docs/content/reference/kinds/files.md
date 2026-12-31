@@ -271,6 +271,10 @@ Only those entries are changed. `recurse` runs after everything the program puts
 and before what comes `after` the directory. A change runs `on app -> restart` like any change of
 the directory.
 
+**The host needs `find`**, which openSUSE Leap 16 and Rocky Linux 8 lack in their smallest installation.
+Without it the tree cannot be planned: declare `package "findutils"` before the directory, and it plans
+`(find is not installed yet)` and is done in the same run.
+
 **What another resource declares wins.** A `file "/srv/app/key"` with `owner = "root"` and
 `mode = 0o600` keeps both; a field it leaves out is the directory's. Some things are left whole:
 

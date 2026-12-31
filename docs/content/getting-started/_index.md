@@ -16,6 +16,9 @@ fettle --version
 
 The binary links only the system libraries.
 
+When you upgrade, [Versions](../reference/versions.md) says what is new and what may need a change in
+your programs.
+
 ### What a host needs
 
 Nothing is installed on the machines fettle manages. Each needs:

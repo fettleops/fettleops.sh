@@ -9,10 +9,10 @@ registry server. A project names the packages it uses in `fettle.hocon` at its r
 
 ```hocon
 dependencies {
-  ufw { git = "github.com/fettleops/ufw", version = "1.2.0" }
+  ufw { git = "github.com/fettleops/ufw", version = "0.1.1" }
   pg {
     git = "github.com/fettleops/postgresql"
-    version = "2.0.1"
+    version = "0.2.0"
     name = "postgresql"
   }
 }
@@ -36,6 +36,19 @@ Its name is the first of these that is given:
 letters, digits and `_`, does not start with a digit, and is not a reserved word. A package has one
 name in a project, and no two packages share one.
 
+## Packages by fettle's authors {#our-packages}
+
+Each has a README and an example project, and needs fettle 0.0.8 or later:
+
+| Package | Version | What it manages |
+|---|---|---|
+| [`caddy`](https://github.com/fettleops/caddy) | 0.1.0 | The Caddy web server: sites, routes, certificates, error and maintenance pages |
+| [`docker`](https://github.com/fettleops/docker) | 0.1.0 | Docker: the engine, images, containers, networks, volumes, Compose |
+| [`firewalld`](https://github.com/fettleops/firewalld) | 0.1.0 | firewalld: zones, services, ports, rich rules, forwarding |
+| [`mysql`](https://github.com/fettleops/mysql) | 0.1.0 | MySQL and MariaDB: the server, its settings, users, databases, grants |
+| [`postgresql`](https://github.com/fettleops/postgresql) | 0.2.0 | PostgreSQL: the server, its settings and `pg_hba.conf`, roles, databases, extensions |
+| [`ufw`](https://github.com/fettleops/ufw) | 0.1.1 | The ufw firewall: rules, default policies, IPv6 |
+
 ## The package block
 
 A `package` block says what a project or a package is, and which fettle it needs. The block and each
@@ -46,7 +59,7 @@ package {
   name = "postgresql"
   description = "PostgreSQL server, roles and databases"
   license = "ISC"
-  fettle = "0.0.7"
+  fettle = "0.0.8"
 }
 ```
 
@@ -66,16 +79,16 @@ limits. Set it when you use something a release added, so that an older fettle s
 instead of reporting the new syntax as a mistake:
 
 ```text
-fettle: fettle.hocon:5: this project needs fettle 1.4.0 or later, and this is fe
-ttle 1.3.0; upgrade fettle (`brew upgrade fettle`)
+fettle: fettle.hocon:5: this project needs fettle 0.0.8 or later, and this is fe
+ttle 0.0.7; upgrade fettle (`brew upgrade fettle`)
 ```
 
 The project and every package it uses are checked, before any `.fettle` file is read. For a package
 the message names it and what asked for it:
 
 ```text
-fettle: the package `github.com/fettleops/postgresql` v2.0.1, needed by the proj
-ect, needs fettle 1.4.0 or later, and this is fettle 1.3.0; upgrade fettle (`bre
+fettle: the package `github.com/fettleops/postgresql` v0.2.0, needed by the proj
+ect, needs fettle 0.0.8 or later, and this is fettle 0.0.7; upgrade fettle (`bre
 w upgrade fettle`)
 ```
 

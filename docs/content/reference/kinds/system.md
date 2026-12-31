@@ -157,7 +157,8 @@ loaded or unloaded until a restart.
 
 - **Title:** the zone (`UTC`, `Europe/Paris`)
 - **Fields:** none of its own
-- **Providers:** `timedatectl` (systemd), else the link `/etc/localtime`; zone data from `tzdata`
+- **Providers:** `timedatectl` (systemd), else the link `/etc/localtime`; zone data from the package
+  `tzdata`, on openSUSE and SLES `timezone`
 
 ```fettle
 hostname "web1"
@@ -182,9 +183,10 @@ host.
 `timezone` makes `/etc/localtime` a link to the zone's file under `/usr/share/zoneinfo`, with
 `timedatectl set-timezone` on systemd (Debian, Ubuntu, the RHEL family) and `ln -sf` elsewhere
 (Alpine, FreeBSD), and writes Debian's `/etc/timezone` where the host has one. A copy of the zone's file at
-`/etc/localtime` is in sync. A zone the host's zone data does not hold cannot be planned. Alpine's
-images have no zone data at all: declare `package "tzdata"` before the zone, which then plans
-`(tzdata is not installed yet)` and is set in the same run. A zone's name that is not one is
+`/etc/localtime` is in sync. A zone the host's zone data does not hold cannot be planned. A minimal
+image, such as Alpine's, may have no zone data at all: declare its package before the zone, which then
+plans `(tzdata is not installed yet)` and is set in the same run. The package is `tzdata`, and on
+openSUSE and SLES `timezone`. FreeBSD has the data in its base system. A zone's name that is not one is
 `E0301`.
 
 ## locale
@@ -500,7 +502,17 @@ files it covers again with `restorecon -R`. The path labelled is `restore` where
 root of the paths the expression covers: what it spells before its first part that matches more
 than itself, so `/srv/web(/.*)?` and `/srv/web/.*` label `/srv/web`, and `/srv/a.*` labels `/srv`.
 An expression covering paths from `/` needs `restore`, as fettle never relabels the whole file
-system unasked. A path not there yet is labelled by the rule when it is made.
+system unasked.
+
+The rule also decides the [labels of what fettle makes](files.md#labels-under-selinux) after it, so
+declare it before the resources that fill the tree. A new file, directory or link gets the rule's type
+from the start, and so does what an `archive`, a `venv` or a new `gitCheckout` puts there. A file that
+fettle replaces keeps the label it had.
+
+A `sefcontext` is also how a tree labelled by hand is declared. `chcon` makes no rule, so a new file in
+such a tree gets the type the policy has for its path, not its neighbours'. The plan compares the rule
+and not the labels: a file relabelled by hand under a rule that is already there stays so until you run
+`restorecon`.
 
 ```
   + sefcontext /srv/web(/.*)?                       httpd_sys_content_t

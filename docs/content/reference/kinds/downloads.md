@@ -65,6 +65,24 @@ certificate, and whoever can publish there, to say what the file must be. A `sha
 program pins the file itself and is the stronger form; `sha256From` suits a version that moves with
 a variable. A download declares one of the two: neither is `E0245`, both `E0442`.
 
+### A host without `curl` and `wget` {#no-fetcher}
+
+A new Debian or Ubuntu host may have neither. Declare the package before the `download`, or before an
+`archive` with a `url`:
+
+```fettle
+package "curl"
+
+download "/usr/local/bin/caddy"
+  url = "https://example.com/caddy-2.8.4-linux-amd64"
+  sha256 = "48f60f55b0e40d678fbef87702f1319283b428ab7e317bc6e7e965a1fcb9c170"
+```
+
+While that package, or a `command` or an `archive` before the resource, is still to come, the resource
+plans with `(curl or wget is not installed yet)` and is fetched at its turn in the same run. With
+nothing before it that may bring one of the two, it cannot be planned: ``the host has neither `curl` nor
+`wget` to fetch with``.
+
 ### Fetching on FreeBSD
 
 A FreeBSD host with neither `curl` nor `wget` fetches a `download` or an `archive` with `fetch` from the
@@ -121,7 +139,8 @@ kept at its path, which is how a second apply knows there is nothing to do. A `s
 is another cannot be planned. When `into` is empty or `creates` is missing it is unpacked again from
 the kept archive, without fetching; a new `sha256` unpacks over the tree, and files the old archive left
 stay. A host without the tool a format needs plans the archive with `(unzip is not installed yet)`,
-and the apply stops naming the package. A host with SELinux also needs
+and the apply stops naming the package. One without a program to fetch a `url` with waits for the
+package [as a `download` does](#no-fetcher). A host with SELinux also needs
 [`findutils`](files.md#labels-under-selinux).
 
 `stripComponents` drops that many leading path components from every entry, as tar's

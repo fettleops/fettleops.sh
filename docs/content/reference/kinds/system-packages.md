@@ -10,7 +10,7 @@ weight: 30
 - **Providers:** apt (Debian, Ubuntu), dnf (RHEL family, Fedora), apk (Alpine), zypper (openSUSE, SLES), [pacman](#packages-on-arch-linux) (Arch Linux), [pkg](#packages-on-freebsd) (FreeBSD)
 
 A `package` is one package of the system's package manager, by the name the manager gives it. It is
-installed from the host's repositories, or from a file:
+installed from the host's repositories, or [from a file](package-files.md), a `.deb` or an `.rpm`:
 
 ```fettle
 package "nginx"
@@ -291,8 +291,19 @@ Its `timeout`, a field every kind takes, is `1h` unless set.
 
 pacman and pkg have no upgrade that promises to remove nothing, so on Arch Linux and FreeBSD write
 `full`. openSUSE Tumbleweed is upgraded with `full` too; a `dist-upgrade` may remove an installed
-package that no repository holds, and the plan lists it. A `safe` upgrade whose simulation removes a
-package cannot be planned.
+package that no repository holds, and the plan lists it.
+
+A `safe` upgrade that would remove a package cannot be planned: ``the upgrade would remove `…`, which
+`safe` does not``. On dnf hosts this happens where a newer version of an installed package replaces
+another installed one, as rpm removes the replaced package whatever dnf is told. Write `upgrade "full"`
+for such a host, and look in the plan at what goes. Three cases are not refused:
+
+- **A package that was split.** Its own newer version replaces it by several parts. `safe` upgrades it
+  and installs the parts beside it.
+- **A package that only one not yet installed would replace.** `safe` leaves it as it is, and `full`
+  replaces it.
+- **A replacement that only a new dependency brings.** The plan does not see it, so dnf may still
+  remove that package.
 
 apt's `safe` installs no new package either, and keeps back an upgrade that needs one; dnf, apk and
 zypper may install a new dependency in either mode. apt runs with `DEBIAN_FRONTEND=noninteractive` and
@@ -300,8 +311,9 @@ keeps a configuration file the administrator changed (`--force-confdef --force-c
 package, it waits for the manager's lock, here for half its `timeout`, which is an hour by default:
 30 minutes. Any other title is `E0295` at `fettle check`.
 
-The probe asks the manager to simulate the upgrade (`apt-get -s`, `dnf check-update`, `apk upgrade
---simulate`, `zypper --dry-run`, `pacman -Sup`, `pkg upgrade -n`), and the plan lists every package it would touch under the resource:
+The probe asks the manager what the upgrade would do (`apt-get -s`, `dnf check-update` with `dnf list
+--obsoletes`, `apk upgrade --simulate`, `zypper --dry-run`, `pacman -Sup`, `pkg upgrade -n`), and the
+plan lists every package it would touch under the resource:
 
 ```
 web1 (debian 12, amd64)

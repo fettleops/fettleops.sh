@@ -29,7 +29,7 @@ weight: 32
 | [`groupMember`](users.md#groupmember) | One user in one group |
 | [`authorizedKey`](users.md#authorizedkey) | One SSH key in a user's `authorized_keys` |
 | [`knownHost`](users.md#knownhost) | The pinned keys of an SSH server |
-| [`service`](services.md#service) | A service's state, under systemd or OpenRC |
+| [`service`](services.md#service) | A service's state, under systemd, OpenRC or FreeBSD's rc |
 | [`cron`](services.md#cron) | A scheduled job |
 | [`command`](commands.md#command) | A command, run when its guards say so |
 | [`waitFor`](commands.md#waitfor) | A wait for a port, a URL or a path |
@@ -82,7 +82,8 @@ has changed the host.
 
 A guard whose program is not on the host yet (status 126 or 127), while a `package`, `command` or
 `archive` before it is still to apply, plans the resource as a change with `(ufw is not installed
-yet)`. At its turn in the apply its guards run again first: left alone, it is skipped with its
+yet)`. So does one whose program a `gitCheckout`, `file`, `directory` or the like before it still
+brings. At its turn in the apply its guards run again first: left alone, it is skipped with its
 actions; let be, it is probed and applied as any other; still unable to run, it fails with the
 guard's error. With nothing before it that may install the program, the resource cannot be planned
 (`x`), naming the guard. Any other status is the guard's answer.

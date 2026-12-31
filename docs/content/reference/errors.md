@@ -1855,8 +1855,12 @@ error[E0212]: `staged` exists only inside a `validate`
 
 ### E0256: a pattern the host's `awk` cannot read {#e0256}
 
-`lineInFile` and `blockInFile` look for lines with `awk` on the host. The message names the part of
-the pattern to change.
+`insertAfter` and `insertBefore`, and the `replaces` of a `lineInFile`, match whole lines on the host.
+fettle reads the pattern itself, on your machine, and refuses what the hosts' `awk`s do not have or
+read differently: back-references, `\b`, `\<`, lazy repetitions such as `a+?`, an unknown class, a `^`
+or `$` in the middle, more than 255 repetitions, and a bracket that is not closed.
+[Patterns of whole lines](kinds/file-edits.md#patterns-of-whole-lines) lists what can be written. The
+message names the part to change.
 
 ```fettle
 lineInFile "/etc/app.conf"
@@ -2127,8 +2131,9 @@ error[E0430]: a file takes `content` or `source`, not both
 
 ### E0431: a `validate` that does not name the file {#e0431}
 
-The new content is checked before it is at its path, in a copy beside it. Give the command that copy,
-which is `staged`, or `%s` inside a word.
+The new content is checked before it is at its path, in a copy beside it. Give the command that copy:
+write `staged` where the command takes the file, as in `cmd("visudo", "-cf", staged)`. `%s`, which the
+message names, stands for the same path and may be part of a word.
 
 ```fettle
 file "/etc/nginx/nginx.conf"

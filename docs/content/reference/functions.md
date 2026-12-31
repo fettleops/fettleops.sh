@@ -196,10 +196,11 @@ wanted, so `s.contains(re"\d")` is a check error rather than a search for the te
 
 ### `lineInFile`'s regexes {#awk-regexes}
 
-`lineInFile`'s `replaces` is a POSIX extended regex, run by `awk` on the host. The everyday core
-is the same in both: literal text, `.`, `*`, `+`, `?`, `{n,m}`, `[…]`, `^`, `$`, `|` and groups.
-`\d`, `\w`, `\s`, lazy repetition, lookaround and back references are `re"…"`'s only, and
-`[[:digit:]]` is awk's only (`\p{Digit}` in a `re"…"`).
+`lineInFile`'s `replaces`, `insertAfter` and `insertBefore` are POSIX extended regexes, matched against
+a [whole line](kinds/file-edits.md#patterns-of-whole-lines) on the host. The everyday core is the same
+in both: literal text, `.`, `*`, `+`, `?`, `{n,m}`, `[…]`, `|`, groups, and `\d`, `\w`, `\s` and their
+opposites. Lazy repetition, lookaround, `\b` and back references are `re"…"`'s only, and `[[:digit:]]`
+is `replaces`' only (`\p{Digit}` in a `re"…"`).
 
 ## Encoders
 

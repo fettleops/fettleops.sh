@@ -145,6 +145,13 @@ The text in the last brackets is what the host printed.
 
 See [running as root](../reference/reaching-a-host.md#running-as-root-become).
 
+### ``the host has no `awk`, which fettle's scripts need`` {#missing-programs}
+
+The host lacks one of [the utilities](../reference/supported-systems.md#utilities) every script of
+fettle's uses, and the message names each that is missing. Install them by hand, as fettle cannot work
+there without them. They are in the packages `coreutils`, `gawk` or `mawk`, `grep` and `sed` on most
+Linux systems.
+
 ### `needs a root login` {#root-login}
 
 ```
