@@ -113,8 +113,8 @@ web1  changed package nginx
 web1  changed file /etc/nginx/conf.d/site.conf
 web1  changed file /etc/nginx/conf.d/limits.conf
 web1  changed service nginx
-web1  [4/5]  changed 4
-web1: done in 5 s. 4 changed, 0 failed, 0 unreachable.
+web1  [5/5]  changed 4
+web1: done in 10 s. 4 changed, 0 failed, 0 unreachable.
 ```
 
 Hosts are worked on in parallel, up to 32 at once, or in batches with a
@@ -143,8 +143,9 @@ or CI. Two things to know about a second run:
 ## Triggers and pending actions
 
 `on site, limits -> reload` asks for an action when a source changes. The action runs once, right
-after the last of its sources. In the first apply above it did not need to run (`4/5`), since the
-service had just been started with the new files.
+after the last of its sources. In the first apply above it had nothing left to do, since the
+service had just been started with the new files: the count takes it in (`5/5`), but it changed
+nothing and has no line of its own.
 
 A reload must not be lost when a run stops halfway: the file is already changed, so the next plan
 would find nothing to do. fettle therefore writes the action to a record on the host, before the
