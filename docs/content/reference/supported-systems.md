@@ -19,7 +19,7 @@ and which it is not for, is under Providers in [resource kinds](kinds/_index.md)
 | openSUSE Leap 16.0 | yes | no |
 | Alpine Linux 3.20 | yes | no |
 | Arch Linux | yes | no |
-| FreeBSD 14.5 | no | yes, on UFS |
+| FreeBSD 14.5 | no | yes, on UFS and on ZFS |
 | FreeBSD 15.0 | no | yes, on UFS and on ZFS |
 
 Container

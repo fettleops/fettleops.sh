@@ -1257,10 +1257,9 @@ before they happen.
 ```
 web1 (ubuntu 24.04, amd64)
   + file /etc/cloud/cloud.cfg.d/99-fettle-hostname.cfg  1 line
-  ~ lineInFile /etc/hosts "127.0.1.1 web1"          1 line replaced
-      @@ -10 +10 @@
-      -127.0.1.1	app.example.com	app
-      +127.0.1.1 web1
+  ~ lineInFile /etc/hosts "127.0.1.1\tweb1"         1 line added
+      @@ -11,0 +12 @@
+      +127.0.1.1	web1
   ~ hostname web1                                   app -> web1
   …
 
@@ -1271,10 +1270,9 @@ Plan: 1 host; 30 to create, 16 to change, 0 to remove, 8 actions.
 ```
 web1 (ubuntu 24.04, amd64)
   + file /etc/cloud/cloud.cfg.d/99-fettle-hostname.cfg  1 line
-  ~ lineInFile /etc/hosts "127.0.1.1 web1"          1 line replaced
-      @@ -10 +10 @@
-      -127.0.1.1	app.example.com	app
-      +127.0.1.1 web1
+  ~ lineInFile /etc/hosts "127.0.1.1\tweb1"         1 line added
+      @@ -11,0 +12 @@
+      +127.0.1.1	web1
   ~ hostname web1                                   app -> web1
   ~ timezone America/Montreal                       Etc/UTC -> America/Montreal
   + package unzip                                   install 6.0-28ubuntu4.1
@@ -1314,9 +1312,10 @@ stgres
   + file /usr/local/bin/pg-backup                   7 lines
   + cron pg-backup                                  15 3 * * * as postgres (no u
 ser `postgres` yet)
-  ~ pgRole hello                                    create role hello
-  ~ pgDatabase hello                                create database hello owned 
-by hello
+  ~ pgRole hello                                    (cannot run as `postgres` ye
+t)
+  ~ pgDatabase hello                                (cannot run as `postgres` ye
+t)
   + package python3-psycopg2                        install 2.9.9-1build1
   + package gunicorn                                install 20.1.0-6ubuntu0.1
   + user hello                                      shell /usr/sbin/nologin, hom
@@ -1328,10 +1327,10 @@ e /srv/hello, system
   > pgRole hello                                    setPassword (file /etc/hello
 /env)
   + directory /var/log/hello                        mode 0750, owner hello:adm
-  + file /etc/hello/gunicorn.conf.py                10 lines
+  + file /etc/hello/gunicorn.conf.py                9 lines
   + file /etc/systemd/system/hello.service          23 lines
-  ~ service hello                                   start, enable (not installed
- yet)
+  ~ service hello                                   daemon-reload, start, enable
+ (not installed yet)
   > service hello                                   restart (file /srv/hello/hel
 lo.py, file /etc/hello/env, file /etc/hello/gunicorn.conf.py, file /etc/systemd/
 system/hello.service)
@@ -1342,7 +1341,7 @@ system/hello.service)
 ample.com/fullchain.pem does not exist
   + file /etc/letsencrypt/renewal-hooks/deploy/reload-nginx  2 lines (its direct
 ory /etc/letsencrypt/renewal-hooks/deploy is to be made by `package unzip` … `co
-mmand certbot-app.example.com` (9 earlier resources))
+mmand certbot-app.example.com` (10 earlier resources))
   ~ service certbot.timer                           start, enable (not installed
  yet)
   + file /etc/nginx/sites-available/app.example.com  46 lines (its directory /et
@@ -1366,7 +1365,7 @@ the machine yet, such as `/etc/nginx/sites-available`, is left to the resources 
 make that directory: packages and commands, whose commands fettle cannot see into. The plan names
 the likely one, the package named after a component of the directory's path (`package nginx`);
 `/etc/letsencrypt` is named after no package, so its line names the first and the last of the
-nine with their count. A project's own kind counts only when it names the directories it makes
+ten with their count. A project's own kind counts only when it names the directories it makes
 with `makes`, and none of this project's kinds makes one. Just before making the file, apply
 checks the directory is there, whichever of them made it. The
 stock nginx site is not in the plan because nginx is not installed yet: fettle probes again as it
@@ -1375,23 +1374,25 @@ goes, so the link nginx's package makes is removed in the same run (below).
 ### Applying it
 
 `fettle apply` prints the same plan, asks before going on (`--yes` answers), and reports each
-resource as it is done. 51 changes in 66 seconds, most of it apt:
+resource as it is done. 50 changes in 72 seconds, most of it apt. The last count, `[54/55]`, has
+one more than the plan's 54 lines, the link of the stock nginx site, and lacks one, the restart of
+`hello`: the service first started in this run, with its files in place, so it was not restarted.
 
 ```
 web1  changed file /etc/cloud/cloud.cfg.d/99-fettle-hostname.cfg
-web1  changed lineInFile /etc/hosts "127.0.1.1 web1"
+web1  changed lineInFile /etc/hosts "127.0.1.1\tweb1"
 web1  changed hostname web1
 web1  changed timezone America/Montreal
 web1  changed package unzip
   …
-web1  [54/54]  changed 51
-web1: done in 66 s. 51 changed, 0 failed, 0 unreachable.
+web1  [54/55]  changed 50
+web1: done in 72 s. 50 changed, 0 failed, 0 unreachable.
 ```
 
 [= collapse "The whole apply" =]
 ```
 web1  changed file /etc/cloud/cloud.cfg.d/99-fettle-hostname.cfg
-web1  changed lineInFile /etc/hosts "127.0.1.1 web1"
+web1  changed lineInFile /etc/hosts "127.0.1.1\tweb1"
 web1  changed hostname web1
 web1  changed timezone America/Montreal
 web1  changed package unzip
@@ -1431,7 +1432,6 @@ web1  changed directory /var/log/hello
 web1  changed file /etc/hello/gunicorn.conf.py
 web1  changed file /etc/systemd/system/hello.service
 web1  changed service hello
-web1  changed service hello: restart
 web1  changed file /etc/logrotate.d/hello
 web1  changed package nginx
 web1  changed package certbot
@@ -1441,8 +1441,8 @@ web1  changed file /etc/nginx/sites-available/app.example.com
 web1  changed symlink /etc/nginx/sites-enabled/app.example.com
 web1  changed symlink /etc/nginx/sites-enabled/default
 web1  changed service nginx: reload
-web1  [54/54]  changed 51
-web1: done in 66 s. 51 changed, 0 failed, 0 unreachable.
+web1  [54/55]  changed 50
+web1: done in 72 s. 50 changed, 0 failed, 0 unreachable.
 ```
 [= /collapse =]
 
@@ -1474,7 +1474,7 @@ HTTP/1.1 301 Moved Permanently
 Location: https://app.example.com/
 
 $ curl -s https://app.example.com/
-Hello from web1: 4 visits so far.
+Hello from web1: 3 visits so far.
 
 $ curl -s https://app.example.com/health
 {"database": "ok", "version": "PostgreSQL 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1) 
@@ -1521,7 +1521,11 @@ Run: 1 host; 1 succeeded, 0 failed, 0 unreachable.
 
 | Distribution | Machine | Result |
 |---|---|---|
-| Ubuntu 24.04.4 LTS | a new VPS with 2 CPUs and 2 GiB of memory | 51 resources changed, none failed; no changes on a second plan |
+| Ubuntu 24.04.4 LTS | a new VPS, the run recorded above | 50 changed, none failed, in 72 s; no changes on a second plan, nor on one after a reboot |
+| Ubuntu 22.04 | a new VPS, with a wrong line put in the nginx site for the first apply | 46 changed, 1 failed; with the line put right, 4 changed, none failed; no changes on a second plan, nor on one after a reboot |
+| Ubuntu 26.04 | a VPS already set up by another version of this program | 6 changed, none failed; no changes on a second plan, nor on one after a reboot |
+| Debian 12 | a new VPS | 58 changed, none failed, in 68 s; no changes on a second plan, nor on one after a reboot |
+| Debian 13 | a new VPS | 58 changed, none failed, in 155 s; no changes on a second plan, nor on one after a reboot |
 
 Written for Ubuntu 22.04 and later and Debian 12 and 13. The program names no release-specific
 package. The one difference between releases it knows of, nginx's HTTP/2 line, it chooses from the

@@ -366,7 +366,23 @@ kind pgDatabase(name: string, owner: string)
 The machine itself. The `assert` at the top stops the run on any other system before anything
 changes: `host.distro` is `Rhel(9)` or `Rhel(10)` on RHEL, Rocky Linux and AlmaLinux, and
 `Fedora(44)` on Fedora 44. RHEL 8 is refused: its sshd reads no `sshd_config.d`, so the file that
-turns off passwords and root logins would be written there and never read.
+turns off passwords and root logins would be written there and never read. On Rocky Linux 8,
+`fettle plan` and `fettle apply` both say so, exit with 1 and change nothing:
+
+```
+error[E0315]: written for RHEL 9+ and Fedora, not Rhel(8)
+  --> roles/base.fettle:36:3
+   |
+36 |   assert supported else "written for RHEL 9+ and Fedora, not ${host.distro}
+"
+   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+^ `assert`
+web1
+  the program cannot be evaluated for it; its errors are reported above
+
+Plan: 1 host; 0 to create, 0 to change, 0 to remove, 0 actions. 1 host not plann
+ed.
+```
 
 **EPEL.** RHEL and its rebuilds find htop, certbot, fail2ban and gunicorn in EPEL, which the
 package `epel-release` adds. dnf cannot install, in one transaction, a package from a repository
@@ -1083,7 +1099,7 @@ column 80, as a terminal wraps them.
 nothing. `+` is a resource to create, `~` one to change, and `>` an action a trigger will run;
 the last line counts them: 38 to create, 21 to change, 11 actions. Four things in it are the
 family's or the image's. A package waiting to be installed shows the version dnf would install.
-The image's host name, `localhost.localdomain` here, is the one the plan changes to `web1`.
+The machine's host name, `app.example.com` here, is the one the plan changes to `web1`.
 Fedora ships htop, fail2ban, gunicorn and certbot itself, so there is no `epel-release` and no
 package waits on one; on Rocky Linux, AlmaLinux and RHEL they are `(not in the repositories yet)`
 until it is in. And Fedora's image has no firewalld: `firewall-cmd` cannot answer, so each
@@ -1096,8 +1112,7 @@ web1 (fedora 44, amd64)
   ~ lineInFile /etc/hosts "127.0.1.1 web1"          1 line added
       @@ -9,0 +10 @@
       +127.0.1.1 web1
-  ~ hostname web1                                   localhost.localdomain -> web
-1
+  ~ hostname web1                                   app.example.com -> web1
   …
 
 Plan: 1 host; 38 to create, 21 to change, 0 to remove, 11 actions.
@@ -1110,11 +1125,10 @@ web1 (fedora 44, amd64)
   ~ lineInFile /etc/hosts "127.0.1.1 web1"          1 line added
       @@ -9,0 +10 @@
       +127.0.1.1 web1
-  ~ hostname web1                                   localhost.localdomain -> web
-1
+  ~ hostname web1                                   app.example.com -> web1
   ~ timezone America/Montreal                       UTC -> America/Montreal
   + package cronie                                  install 1.7.2-16.fc44
-  + package git                                     install 2.56.1-1.fc44
+  + package git                                     install 2.98.0-1.fc44
   + package htop                                    install 3.4.1-3.fc44
   + package vim-enhanced                            install 9.2.1514-1.fc44
   ~ service crond                                   start, enable (not installed
@@ -1126,12 +1140,12 @@ web1 (fedora 44, amd64)
       +/swapfile none swap defaults 0 0
   + sysctl vm.swappiness                            60 -> 10
   + sysctl vm.vfs_cache_pressure                    100 -> 50
-  + package dnf-automatic                           install 5.4.9.0-1.fc44
+  + package dnf-automatic                           install 5.4.10.0-1.fc44
   + file /etc/dnf/automatic.conf                    7 lines
   + directory /etc/systemd/system/dnf-automatic.timer.d
   + file /etc/systemd/system/dnf-automatic.timer.d/fettle.conf  4 lines
-  ~ service dnf-automatic.timer                     start, enable (not installed
- yet)
+  ~ service dnf-automatic.timer                     daemon-reload, start, enable
+ (not installed yet)
   > service dnf-automatic.timer                     restart (file /etc/systemd/s
 ystem/dnf-automatic.timer.d/fettle.conf)
   + user deploy                                     groups wheel, shell /bin/bas
@@ -1165,7 +1179,7 @@ ail.d/sshd.local)
   > command initdb                                  /var/lib/pgsql/data/PG_VERSI
 ON does not exist
   + file /var/lib/pgsql/data/pg_hba.conf            5 lines (its directory /var/
-lib/pgsql/data is to be made by `package cronie` … `command initdb` (11 earlier 
+lib/pgsql/data is to be made by `package cronie` … `command initdb` (12 earlier 
 resources))
   ~ lineInFile /var/lib/pgsql/data/postgresql.conf "password_encryption = scram-
 sha-256"  1 line added (no such file yet)
@@ -1176,13 +1190,14 @@ data/pg_hba.conf, lineInFile /var/lib/pgsql/data/postgresql.conf "password_encry
 ption = scram-sha-256")
   + directory /var/lib/pgsql/backups                mode 0700, owner postgres:po
 stgres (its directory /var/lib/pgsql is to be made by `package cronie` … `comman
-d initdb` (11 earlier resources))
+d initdb` (12 earlier resources))
   + file /usr/local/bin/pg-backup                   7 lines
   + cron pg-backup                                  15 3 * * * as postgres (cron
  is not installed yet) (no user `postgres` yet)
-  ~ pgRole hello                                    create role hello
-  ~ pgDatabase hello                                create database hello owned 
-by hello
+  ~ pgRole hello                                    (cannot run as `postgres` ye
+t)
+  ~ pgDatabase hello                                (cannot run as `postgres` ye
+t)
   + package python3-psycopg2                        install 2.9.10-5.fc44
   + package python3-gunicorn                        install 23.0.0-7.fc44
   + user hello                                      shell /usr/sbin/nologin, hom
@@ -1194,16 +1209,16 @@ e /srv/hello, system
   > pgRole hello                                    setPassword (file /etc/hello
 /env)
   + directory /var/log/hello                        mode 0750, owner hello:adm
-  + file /etc/hello/gunicorn.conf.py                10 lines
+  + file /etc/hello/gunicorn.conf.py                9 lines
   + file /etc/systemd/system/hello.service          23 lines
-  ~ service hello                                   start, enable (not installed
- yet)
+  ~ service hello                                   daemon-reload, start, enable
+ (not installed yet)
   > service hello                                   restart (file /srv/hello/hel
 lo.py, file /etc/hello/env, file /etc/hello/gunicorn.conf.py, file /etc/systemd/
 system/hello.service)
   + file /etc/logrotate.d/hello                     15 lines
-  + package nginx                                   install 1.30.8-2.fc44
-  + package certbot                                 install 5.10.0-1.fc44
+  + package nginx                                   install 1.30.9-2.fc44
+  + package certbot                                 install 5.12.0-1.fc44
   ~ service nginx                                   start, enable (not installed
  yet)
   ~ seBoolean httpd_can_network_connect             httpd_can_network_connect --
@@ -1212,7 +1227,7 @@ system/hello.service)
 ample.com/fullchain.pem does not exist
   + file /etc/letsencrypt/renewal-hooks/deploy/reload-nginx  2 lines (its direct
 ory /etc/letsencrypt/renewal-hooks/deploy is to be made by `package cronie` … `c
-ommand certbot-app.example.com` (16 earlier resources))
+ommand certbot-app.example.com` (17 earlier resources))
   ~ service certbot-renew.timer                     start, enable (not installed
  yet)
   + file /etc/nginx/conf.d/app.example.com.conf     47 lines (its directory /etc
@@ -1227,12 +1242,14 @@ Plan: 1 host; 38 to create, 21 to change, 0 to remove, 11 actions.
 ### Applying it
 
 `fettle apply` prints the same plan, asks before going on (`--yes` answers), and reports each
-resource as it is done; the lines below are those reports. The run took 204 s and changed 67 of
-the 70 resources. The other three were found as declared once the packages were in: the
-`firewalldService`s for `ssh`, which the default zone lets in already, and for `cockpit`, which
-Fedora's zone does not open (it opens `mdns`, which was shut), and the directory
+resource as it is done; the lines below are those reports. The run took 109 s and made 63 changes.
+Seven of the plan's 70 lines needed none. Three resources were found as declared once the packages
+were in: the `firewalldService`s for `ssh`, which the default zone lets in already, and for
+`cockpit`, which Fedora's zone does not open (it opens `mdns`, which was shut), and the directory
 `/var/lib/pgsql/backups`, which the `postgresql-server` package ships with the mode and owner the
-program asks for.
+program asks for. The other four are the restarts of `dnf-automatic.timer` and `hello` and the
+reloads of `fail2ban` and `postgresql`: this run started all four with their files in place. The
+last count, `[66/70]`, leaves these four out.
 
 ```
 web1  changed file /etc/cloud/cloud.cfg.d/99-fettle-hostname.cfg
@@ -1241,8 +1258,8 @@ web1  changed hostname web1
 web1  changed timezone America/Montreal
 web1  changed package cronie
   …
-web1  [70/70]  changed 67
-web1: done in 204 s. 67 changed, 0 failed, 0 unreachable.
+web1  [66/70]  changed 63
+web1: done in 109 s. 63 changed, 0 failed, 0 unreachable.
 ```
 
 [= collapse "The whole apply" =]
@@ -1266,7 +1283,6 @@ web1  changed file /etc/dnf/automatic.conf
 web1  changed directory /etc/systemd/system/dnf-automatic.timer.d
 web1  changed file /etc/systemd/system/dnf-automatic.timer.d/fettle.conf
 web1  changed service dnf-automatic.timer
-web1  changed service dnf-automatic.timer: restart
 web1  changed user deploy
 web1  changed file /etc/sudoers.d/90-deploy
 web1  changed file /etc/ssh/sshd_config.d/00-hardening.conf
@@ -1280,14 +1296,12 @@ web1  changed package fail2ban
 web1  changed package python3-systemd
 web1  changed file /etc/fail2ban/jail.d/sshd.local
 web1  changed service fail2ban
-web1  changed service fail2ban: reload
 web1  changed package postgresql-server
 web1  changed command initdb
 web1  changed file /var/lib/pgsql/data/pg_hba.conf
 web1  changed lineInFile /var/lib/pgsql/data/postgresql.conf "password_encryptio
 n = scram-sha-256"
 web1  changed service postgresql
-web1  changed service postgresql: reload
 web1  changed file /usr/local/bin/pg-backup
 web1  changed cron pg-backup
 web1  changed pgRole hello
@@ -1304,7 +1318,6 @@ web1  changed directory /var/log/hello
 web1  changed file /etc/hello/gunicorn.conf.py
 web1  changed file /etc/systemd/system/hello.service
 web1  changed service hello
-web1  changed service hello: restart
 web1  changed file /etc/logrotate.d/hello
 web1  changed package nginx
 web1  changed package certbot
@@ -1315,15 +1328,15 @@ web1  changed file /etc/letsencrypt/renewal-hooks/deploy/reload-nginx
 web1  changed service certbot-renew.timer
 web1  changed file /etc/nginx/conf.d/app.example.com.conf
 web1  changed service nginx: reload
-web1  [70/70]  changed 67
-web1: done in 204 s. 67 changed, 0 failed, 0 unreachable.
+web1  [66/70]  changed 63
+web1: done in 109 s. 63 changed, 0 failed, 0 unreachable.
 ```
 [= /collapse =]
 
 ### The second plan
 
-Run again, the program finds nothing to do: every one of the 70 resources, the project's own
-kinds included, reads as in place.
+Run again, the program finds nothing to do: every resource, the project's own kinds included,
+reads as in place.
 
 ```
 web1 (fedora 44, amd64)
@@ -1339,18 +1352,18 @@ The site answers over HTTPS with its Let's Encrypt certificate, and plain HTTP i
 ```sh
 $ curl -sI https://app.example.com/
 HTTP/2 200
-server: nginx/1.30.8
+server: nginx/1.30.9
 content-type: text/plain; charset=utf-8
 strict-transport-security: max-age=31536000
 x-content-type-options: nosniff
 
 $ curl -sI http://app.example.com/
 HTTP/1.1 301 Moved Permanently
-Server: nginx/1.30.8
+Server: nginx/1.30.9
 Location: https://app.example.com/
 
 $ curl -s https://app.example.com/
-Hello from web1: 10 visits so far.
+Hello from web1: 4 visits so far.
 ```
 
 `fettle run` runs one command on the inventory's hosts; here the firewall, SELinux and the
@@ -1381,8 +1394,8 @@ Run: 1 host; 1 succeeded, 0 failed, 0 unreachable.
 
 | Distribution | Machine | Result |
 |---|---|---|
-| Fedora 44 | a new VPS, the run recorded above, with fettle at commit 40b858d | 67 of 70 resources changed, none failed; no changes on a second plan |
-| Rocky Linux 10 | an earlier run of this example | 49 resources changed, none failed; no changes on a second plan; the site served over HTTPS with SELinux enforcing |
+| Fedora 44 | a new VPS, the run recorded above, with fettle at commit f1a12f8 | 63 changed, none failed, in 109 s; no changes on a second plan, nor on one after a reboot |
+| Rocky Linux 10 | a new VPS, with fettle at commit f1a12f8 | 62 changed, none failed, in 172 s; no changes on a second plan; the site served over HTTPS with SELinux enforcing |
 
 Written for RHEL 9 and 10, Rocky Linux and AlmaLinux 9 and 10, and Fedora 41 and later. fettle's
 own tests evaluate it for RHEL 9 and 10 and Fedora 41 and 44, and check every difference between

@@ -242,7 +242,19 @@ too, whether or not it changed. A note that a reboot is required, an `upgrade`'s
 left out once the run has restarted the host, or the target of the `at` block it is from.
 
 A run with nothing to apply prints the notes too, after `Nothing to apply.`, so a host that waits for a
-reboot is named at every apply. `fettle plan` prints no notes.
+reboot is named at every apply. `fettle plan` prints no notes. An apply of `upgrade "safe"` to a host
+that is up to date and has not been restarted ends:
+
+```
+web1 (ubuntu 24.04, amd64)
+  no changes
+
+Plan: 1 host; 0 to create, 0 to change, 0 to remove, 0 actions.
+Nothing to apply.
+
+note: web1 upgrade safe: a reboot is required (/var/run/reboot-required, for dbu
+s, libc6)
+```
 
 ### On each host
 
