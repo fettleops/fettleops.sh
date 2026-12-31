@@ -2132,8 +2132,8 @@ error[E0430]: a file takes `content` or `source`, not both
 ### E0431: a `validate` that does not name the file {#e0431}
 
 The new content is checked before it is at its path, in a copy beside it. Give the command that copy:
-write `staged` where the command takes the file, as in `cmd("visudo", "-cf", staged)`. `%s`, which the
-message names, stands for the same path and may be part of a word.
+write `staged` where the command takes the file, as in `cmd("visudo", "-cf", staged)`. `%s` stands
+for the same path and may be part of a word.
 
 ```fettle
 file "/etc/nginx/nginx.conf"
@@ -2142,7 +2142,7 @@ file "/etc/nginx/nginx.conf"
 ```
 
 ```
-error[E0431]: a `validate` command names the file it checks as `%s`
+error[E0431]: a `validate` command names the file it checks, as `staged` or `%s`
 ```
 
 ### E0436: a line or block that cannot be written {#e0436}
