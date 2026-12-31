@@ -298,8 +298,9 @@ A `safe` upgrade that would remove a package cannot be planned: ``the upgrade wo
 another installed one, as rpm removes the replaced package whatever dnf is told. Write `upgrade "full"`
 for such a host, and look in the plan at what goes.
 
-A new host installed from the Rocky Linux 10 image is one: the update there removes the package
-`fwupd-plugin-flashrom`. `fettle plan` and `fettle apply` both show this, and exit with 1:
+A new host installed from the Rocky Linux 9 or the Rocky Linux 10 image is one: the update there
+removes the package `fwupd-plugin-flashrom`. `fettle plan` and `fettle apply` both show this, and exit
+with 1, here on Rocky Linux 10:
 
 ```
 web1 (rhel 10, amd64)

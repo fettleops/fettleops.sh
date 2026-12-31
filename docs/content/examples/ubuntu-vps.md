@@ -1374,9 +1374,10 @@ goes, so the link nginx's package makes is removed in the same run (below).
 ### Applying it
 
 `fettle apply` prints the same plan, asks before going on (`--yes` answers), and reports each
-resource as it is done. 50 changes in 72 seconds, most of it apt. The last count, `[54/55]`, has
-one more than the plan's 54 lines, the link of the stock nginx site, and lacks one, the restart of
-`hello`: the service first started in this run, with its files in place, so it was not restarted.
+resource as it is done. 50 changes in 74 seconds, most of it apt. The last count, `[55/55]`, is the
+plan's 54 lines and one more, the link of the stock nginx site. The restart of `hello` is counted
+and has no line of its own below: the service first started in this run, with its files in place,
+so it was not restarted.
 
 ```
 web1  changed file /etc/cloud/cloud.cfg.d/99-fettle-hostname.cfg
@@ -1385,8 +1386,8 @@ web1  changed hostname web1
 web1  changed timezone America/Montreal
 web1  changed package unzip
   …
-web1  [54/55]  changed 50
-web1: done in 72 s. 50 changed, 0 failed, 0 unreachable.
+web1  [55/55]  changed 50
+web1: done in 74 s. 50 changed, 0 failed, 0 unreachable.
 ```
 
 [= collapse "The whole apply" =]
@@ -1441,8 +1442,8 @@ web1  changed file /etc/nginx/sites-available/app.example.com
 web1  changed symlink /etc/nginx/sites-enabled/app.example.com
 web1  changed symlink /etc/nginx/sites-enabled/default
 web1  changed service nginx: reload
-web1  [54/55]  changed 50
-web1: done in 72 s. 50 changed, 0 failed, 0 unreachable.
+web1  [55/55]  changed 50
+web1: done in 74 s. 50 changed, 0 failed, 0 unreachable.
 ```
 [= /collapse =]
 
@@ -1474,7 +1475,7 @@ HTTP/1.1 301 Moved Permanently
 Location: https://app.example.com/
 
 $ curl -s https://app.example.com/
-Hello from web1: 3 visits so far.
+Hello from web1: 4 visits so far.
 
 $ curl -s https://app.example.com/health
 {"database": "ok", "version": "PostgreSQL 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1) 
@@ -1521,7 +1522,7 @@ Run: 1 host; 1 succeeded, 0 failed, 0 unreachable.
 
 | Distribution | Machine | Result |
 |---|---|---|
-| Ubuntu 24.04.4 LTS | a new VPS, the run recorded above | 50 changed, none failed, in 72 s; no changes on a second plan, nor on one after a reboot |
+| Ubuntu 24.04.4 LTS | a new VPS, the run recorded above, with fettle at commit ffbc0a4 | 50 changed, none failed, in 74 s; no changes on a second plan, nor on one after a reboot |
 | Ubuntu 22.04 | a new VPS, with a wrong line put in the nginx site for the first apply | 46 changed, 1 failed; with the line put right, 4 changed, none failed; no changes on a second plan, nor on one after a reboot |
 | Ubuntu 26.04 | a VPS already set up by another version of this program | 6 changed, none failed; no changes on a second plan, nor on one after a reboot |
 | Debian 12 | a new VPS | 58 changed, none failed, in 68 s; no changes on a second plan, nor on one after a reboot |

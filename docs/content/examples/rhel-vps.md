@@ -1242,14 +1242,14 @@ Plan: 1 host; 38 to create, 21 to change, 0 to remove, 11 actions.
 ### Applying it
 
 `fettle apply` prints the same plan, asks before going on (`--yes` answers), and reports each
-resource as it is done; the lines below are those reports. The run took 109 s and made 63 changes.
+resource as it is done; the lines below are those reports. The run took 108 s and made 63 changes.
 Seven of the plan's 70 lines needed none. Three resources were found as declared once the packages
 were in: the `firewalldService`s for `ssh`, which the default zone lets in already, and for
 `cockpit`, which Fedora's zone does not open (it opens `mdns`, which was shut), and the directory
 `/var/lib/pgsql/backups`, which the `postgresql-server` package ships with the mode and owner the
 program asks for. The other four are the restarts of `dnf-automatic.timer` and `hello` and the
 reloads of `fail2ban` and `postgresql`: this run started all four with their files in place. The
-last count, `[66/70]`, leaves these four out.
+last count, `[70/70]`, takes in all seven, as nothing was left undone.
 
 ```
 web1  changed file /etc/cloud/cloud.cfg.d/99-fettle-hostname.cfg
@@ -1258,8 +1258,8 @@ web1  changed hostname web1
 web1  changed timezone America/Montreal
 web1  changed package cronie
   …
-web1  [66/70]  changed 63
-web1: done in 109 s. 63 changed, 0 failed, 0 unreachable.
+web1  [70/70]  changed 63
+web1: done in 108 s. 63 changed, 0 failed, 0 unreachable.
 ```
 
 [= collapse "The whole apply" =]
@@ -1328,8 +1328,8 @@ web1  changed file /etc/letsencrypt/renewal-hooks/deploy/reload-nginx
 web1  changed service certbot-renew.timer
 web1  changed file /etc/nginx/conf.d/app.example.com.conf
 web1  changed service nginx: reload
-web1  [66/70]  changed 63
-web1: done in 109 s. 63 changed, 0 failed, 0 unreachable.
+web1  [70/70]  changed 63
+web1: done in 108 s. 63 changed, 0 failed, 0 unreachable.
 ```
 [= /collapse =]
 
@@ -1394,8 +1394,9 @@ Run: 1 host; 1 succeeded, 0 failed, 0 unreachable.
 
 | Distribution | Machine | Result |
 |---|---|---|
-| Fedora 44 | a new VPS, the run recorded above, with fettle at commit f1a12f8 | 63 changed, none failed, in 109 s; no changes on a second plan, nor on one after a reboot |
+| Fedora 44 | a new VPS, the run recorded above, with fettle at commit ffbc0a4 | 63 changed, none failed, in 108 s; no changes on a second plan, nor on one after a reboot |
 | Rocky Linux 10 | a new VPS, with fettle at commit f1a12f8 | 62 changed, none failed, in 172 s; no changes on a second plan; the site served over HTTPS with SELinux enforcing |
+| Rocky Linux 9 | a new VPS on which `upgrade "full"` had been run first, with fettle at commit 0eb728b | 62 changed, none failed, in 274 s; no changes on a second plan, nor on one after a reboot; the site served over HTTPS with SELinux enforcing |
 
 Written for RHEL 9 and 10, Rocky Linux and AlmaLinux 9 and 10, and Fedora 41 and later. fettle's
 own tests evaluate it for RHEL 9 and 10 and Fedora 41 and 44, and check every difference between

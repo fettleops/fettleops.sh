@@ -226,8 +226,11 @@ web1, db1: done in 4 s. 3 changed, 0 failed, 1 unreachable.
 
 The count is what the host's apply got to of the whole: every line of its plan, `*` lines included,
 and anything that did work the plan did not show, such as a resource a `command` before it changed.
-A resource or action skipped because of a failure was not got to; a `*` action that was not wanted
-was. The count never shows more done than the whole.
+An apply in which nothing failed ends at the whole. An action of the plan that had nothing left to do
+at its turn was got to, such as the restart of a service first started in the same run, after its
+configuration; so was a `*` action that was not wanted. Only a failure, a stop or a lost host that
+kept a resource or an action from its turn leaves the count below the whole, and the count never
+shows more done than the whole.
 
 `apply` exits 0 when everything applied, and 1 when anything failed or a host was not reached, not
 applied, timed out or not run.
