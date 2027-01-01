@@ -1853,7 +1853,7 @@ command "test"
 error[E0212]: `staged` exists only inside a `validate`
 ```
 
-### E0256: a pattern the host's `awk` cannot read {#e0256}
+### E0256: a pattern the hosts' `awk`s lack or read differently {#e0256}
 
 `insertAfter` and `insertBefore`, and the `replaces` of a `lineInFile`, match whole lines on the host.
 fettle reads the pattern itself, on your machine, and refuses what the hosts' `awk`s do not have or
@@ -2170,9 +2170,9 @@ upgrade "all"
 ```
 
 ```
-error[E0295]: an `upgrade` is titled by its mode, `safe` (nothing is removed) or
-`full` (what the upgrade needs may be installed or removed), and `all` is
-neither
+error[E0295]: an `upgrade` is titled by its mode, `safe` (no package is removed
+unless an upgraded one replaces it) or `full` (what the upgrade needs may be
+installed or removed), and `all` is neither
 ```
 
 ### E0400: a package held and removed {#e0400}

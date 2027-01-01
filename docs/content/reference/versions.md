@@ -8,6 +8,23 @@ weight: 80
 other pages describe the newest version. The notes of earlier versions are with their
 [releases](https://github.com/fettleops/fettle/releases).
 
+## 0.0.9 {#v0-0-9}
+
+fettle 0.0.9 makes `upgrade "safe"` work on dnf hosts where a newer package replaces another one.
+
+### What may break {#v0-0-9-breaks}
+
+**Packages:**
+
+- `upgrade "safe"` on a dnf host now removes a package that the newer version of another installed one
+  [replaces](kinds/system-packages.md#upgrade). fettle 0.0.8 refused to plan such a host. Look for
+  `(replaced by …)` in the plan before you apply. Any other removal is still refused.
+
+### New {#v0-0-9-new}
+
+- A plan of an `upgrade` says [what replaces a package](kinds/system-packages.md#upgrade) that goes, with
+  `safe` and with `full`, on dnf hosts and on Arch Linux.
+
 ## 0.0.8 {#v0-0-8}
 
 fettle 0.0.8 manages openSUSE, Arch Linux and FreeBSD hosts, groups resources in recovery blocks, runs

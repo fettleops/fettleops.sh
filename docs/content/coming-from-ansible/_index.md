@@ -252,7 +252,7 @@ guard where there is no kind for it:
 | `uri: url=… status_code=200` with `retries`/`until` as a health check | `waitFor "http://localhost:8000/health"`, with `status = 200` (or a list, `[200, 401]`), `contains = "ok"`, and `insecure = true` for `validate_certs: no` ([waitFor](/reference/kinds/commands/#waitfor)) |
 | `apt: deb=/srv/acme_1.0_all.deb`, `apt: deb=https://…` | `package "acme"` with `path`, or `url` and `sha256`; `source` is a file of the project, with no `copy` first ([packages from a file](../reference/kinds/package-files.md)) |
 | `dnf: name=https://….rpm`, `disable_gpg_check: yes` | `package "acme"` with `url`; `gpgcheck = false` with a `sha256` |
-| `apt: upgrade=yes` (or `safe`), `dnf: name='*' state=latest` | `upgrade "safe"`; on dnf hosts `"full"` where a newer package replaces another ([upgrade](/reference/kinds/system-packages/#upgrade)) |
+| `apt: upgrade=yes` (or `safe`), `dnf: name='*' state=latest` | `upgrade "safe"` ([upgrade](/reference/kinds/system-packages/#upgrade)) |
 | `apt: upgrade=dist` (or `full`) | `upgrade "full"` |
 | `community.general.zypper: name=nginx state=present` | `package "nginx"`; `disable_recommends` and `auto_agree_with_licenses` are how it always installs, and `oldpackage` follows from an older `version` |
 | `community.general.zypper: name='*' state=latest`, `state=dist-upgrade` | `upgrade "safe"`, `upgrade "full"` |

@@ -280,7 +280,7 @@ upgrade "safe"
 
 Its `timeout`, a field every kind takes, is `1h` unless set.
 
-| Manager | `safe`: nothing is removed | `full`: what the upgrade needs may be installed, replaced or removed |
+| Manager | `safe`: no package is removed unless an upgraded one replaces it | `full`: what the upgrade needs may be installed, replaced or removed |
 |---|---|---|
 | apt | `apt-get upgrade` | `apt-get dist-upgrade` |
 | dnf | `dnf upgrade` without obsoletes | `dnf upgrade` with obsoletes and `--allowerasing` |
@@ -289,46 +289,37 @@ Its `timeout`, a field every kind takes, is `1h` unless set.
 | pacman | cannot be planned | `pacman -Syu` |
 | pkg | cannot be planned | `pkg upgrade` |
 
-pacman and pkg have no upgrade that promises to remove nothing, so on Arch Linux and FreeBSD write
+pacman and pkg have no upgrade that keeps to what `safe` promises, so on Arch Linux and FreeBSD write
 `full`. openSUSE Tumbleweed is upgraded with `full` too; a `dist-upgrade` may remove an installed
 package that no repository holds, and the plan lists it.
 
-A `safe` upgrade that would remove a package cannot be planned: ``the upgrade would remove `…`, which
-`safe` does not``. On dnf hosts this happens where a newer version of an installed package replaces
-another installed one, as rpm removes the replaced package whatever dnf is told. Write `upgrade "full"`
-for such a host, and look in the plan at what goes.
-
-A new host installed from the Rocky Linux 9 or the Rocky Linux 10 image is one: the update there
-removes the package `fwupd-plugin-flashrom`. `fettle plan` and `fettle apply` both show this, and exit
-with 1, here on Rocky Linux 10:
+On dnf hosts, the newer version of an installed package may replace another installed one. Both modes
+then remove the replaced package, and the plan says what replaces it. Here on Rocky Linux 9, a newer
+`rsyslog` replaces `rsyslog-logrotate`:
 
 ```
-web1 (rhel 10, amd64)
-  x upgrade safe                                    cannot be planned: the upgra
-de would remove `fwupd-plugin-flashrom`, which `safe` does not: `upgrade "full"`
- does
-
-Plan: 1 host; 0 to create, 0 to change, 0 to remove, 0 actions. 1 resource canno
-t be planned.
-```
-
-Nothing is upgraded, and nothing else in the program is applied to that host either. With
-`upgrade "full"` the host can be planned, and the package that goes stands last in the list:
-
-```
-web1 (rhel 10, amd64)
-  ~ upgrade full                                    247 to upgrade, 1 to remove
-      ~ NetworkManager 1:1.56.0-1.el10 -> 1:1.58.0-4.el10_3
-      …
-      - fwupd-plugin-flashrom 2.0.19-4.1.el10_2
+web1 (rhel 9, arm64)
+  ~ upgrade safe                                    1 to upgrade, 1 to remove
+      ~ rsyslog 8.2510.0-2.el9 -> 8.2604.0-4.el9_9.1
+      - rsyslog-logrotate 8.2510.0-2.el9 (replaced by rsyslog)
 
 Plan: 1 host; 0 to create, 1 to change, 0 to remove, 0 actions.
 ```
 
-Three cases are not refused:
+A new host installed from the Rocky Linux 9 or the Rocky Linux 10 image also has
+`fwupd-plugin-flashrom`, which `fwupd` replaces. Where another installed package still needs the one that
+is replaced, dnf refuses the `safe` upgrade: the resource fails with dnf's words, and nothing is upgraded
+or removed.
 
-- **A package that was split.** Its own newer version replaces it by several parts. `safe` upgrades it
-  and installs the parts beside it.
+A `safe` upgrade that would remove any other package cannot be planned: ``the upgrade would remove `…`,
+which `safe` does not``. `upgrade "full"` lists such a package in the plan, and removes it. apt and apk do
+not say what replaces a package, so `safe` refuses every removal there, and `full` lists it without
+`(replaced by …)`.
+
+Three more cases on dnf hosts:
+
+- **A package that was split.** Its own newer version replaces it by several parts. Both modes upgrade it
+  and install the parts beside it.
 - **A package that only one not yet installed would replace.** `safe` leaves it as it is, and `full`
   replaces it.
 - **A replacement that only a new dependency brings.** The plan does not see it, so dnf may still
