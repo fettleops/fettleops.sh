@@ -336,7 +336,7 @@ Three more cases on dnf hosts:
   remove that package.
 
 apt's `safe` installs no new package either, and keeps back an upgrade that needs one; dnf, apk and
-zypper may install a new dependency in either mode. apt runs with `DEBIAN_FRONTEND=noninteractive` and
+zypper may install a new dependency in either mode, which the plan for a dnf host does not list. apt runs with `DEBIAN_FRONTEND=noninteractive` and
 keeps a configuration file the administrator changed (`--force-confdef --force-confold`). Like a
 package, it waits for the manager's lock, here for half its `timeout`, which is an hour by default:
 30 minutes. Any other title is `E0295` at `fettle check`.
