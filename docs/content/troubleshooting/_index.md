@@ -357,7 +357,9 @@ FreeBSD host older than the releases named.
 ### The package manager is locked {#package-lock}
 
 A package fails after some minutes, and the error output is the package manager's message about its
-own lock. Another process, often unattended-upgrades on a new host, held it all that time.
+own lock. Another process, often unattended-upgrades on a new host, held it all that time. A line
+`web1  locked  …` earlier in the apply [names it](/reference/kinds/system-packages/#the-package-managers-lock),
+except on Arch Linux and FreeBSD.
 
 fettle waits for half the resource's `timeout`, which is five minutes by default. Give it longer:
 

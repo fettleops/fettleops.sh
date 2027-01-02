@@ -109,7 +109,17 @@ only for a real package name.
 When another process holds the package manager's lock, as unattended-upgrades does for minutes
 on a freshly booted Ubuntu, each install, removal and index refresh waits for it for half the
 resource's `timeout`: five minutes by default, 15 minutes with `timeout = 30m`. A lock still held
-then fails the resource with the manager's own message. apt waits through
+then fails the resource with the manager's own message. While it waits, the apply says which program
+has the lock:
+
+```
+web1  locked  upgrade safe: unattended-upgrade (process 2311) holds the package
+manager's lock; waiting up to 30m for it
+```
+
+pacman's lock and that of FreeBSD's pkg do not tell who has them, so there fettle waits without that line.
+
+apt waits through
 `-o DPkg::Lock::Timeout` (apt 1.9.11 and later: Debian 11, Ubuntu 20.04), apk through `--wait`,
 zypper through `ZYPP_LOCK_TIMEOUT`, pkg through `LOCK_RETRIES`, and dnf waits for its own lock. pacman
 has no such option, so fettle waits until `/var/lib/pacman/db.lck` is gone before it runs pacman; one

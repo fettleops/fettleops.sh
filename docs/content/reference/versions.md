@@ -10,7 +10,8 @@ other pages describe the newest version. The notes of earlier versions are with 
 
 ## 0.0.9 {#v0-0-9}
 
-fettle 0.0.9 makes `upgrade "safe"` work on dnf hosts where a newer package replaces another one.
+fettle 0.0.9 makes `upgrade "safe"` work on dnf hosts where a newer package replaces another one, and
+says which program holds the package manager's lock while an apply waits for it.
 
 ### What may break {#v0-0-9-breaks}
 
@@ -24,6 +25,9 @@ fettle 0.0.9 makes `upgrade "safe"` work on dnf hosts where a newer package repl
 
 - A plan of an `upgrade` says [what replaces a package](kinds/system-packages.md#upgrade) that goes, with
   `safe` and with `full`, on dnf hosts and on Arch Linux.
+- An apply that waits for the [package manager's lock](kinds/system-packages.md#the-package-managers-lock)
+  says which program has it, such as `unattended-upgrade` on a new Ubuntu host, and how long it may wait.
+  Before, it waited without a word. Not on Arch Linux and FreeBSD.
 
 ## 0.0.8 {#v0-0-8}
 
